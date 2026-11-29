@@ -177,11 +177,14 @@ test('HTTPS release supports curator learning and independent sessions', async (
         title: `Задача ${order + 1}`, studyStatus: 'not_started', order,
       })))
     }
+    // The workspace arrives in bulk pages; per-strategy and per-task reads stay the exception.
     const approvalReads = new Set()
     let individualApprovalReads = 0
+    let workspaceReads = 0
     owner.on('request', request => {
       if (request.method() !== 'GET') return
       const path = new URL(request.url()).pathname
+      if (path === '/api/v1/workspace/students') workspaceReads++
       if (/^\/api\/v1\/strategies\/[^/]+\/approvals$/.test(path)) approvalReads.add(path)
       if (/^\/api\/v1\/strategy-tasks\/[^/]+\/approval$/.test(path)) individualApprovalReads++
     })
@@ -208,7 +211,9 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(heading(owner, 'Импортированное ДЗ')).toBeVisible()
     await owner.getByText(/^Содержание ДЗ/).click()
     await expect(owner.getByText('Исторический снимок', { exact: true })).toBeVisible()
-    await expect.poll(() => approvalReads.size, { timeout: 30_000 }).toBeGreaterThanOrEqual(20)
+    await expect.poll(() => workspaceReads, { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
+    // 20 imported profiles used to cost a read per strategy; only students the bulk read missed may need one.
+    expect(approvalReads.size).toBeLessThanOrEqual(2)
     expect(individualApprovalReads).toBe(0)
 
     const curator = await curatorContext.newPage()
