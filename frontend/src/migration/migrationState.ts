@@ -58,7 +58,7 @@ const conflictLabels: Record<string, string> = {
   invalid_approval_status: 'Некорректный статус согласования',
   invalid_homework_status: 'Некорректный статус домашнего задания',
   invalid_group_status: 'Некорректный статус группы',
-  invalid_student_stage: 'Некорректный этап ученицы',
+  invalid_student_stage: 'Некорректный этап ученика',
   invalid_title: 'Отсутствует обязательное название',
   invalid_url: 'Некорректная ссылка',
   invalid_date: 'Некорректная дата',
@@ -67,7 +67,7 @@ const conflictLabels: Record<string, string> = {
 }
 
 const entityLabels: Record<string, string> = {
-  source: 'файл', database: 'база данных', groups: 'группы', students: 'ученицы',
+  source: 'файл', database: 'база данных', groups: 'группы', students: 'ученики',
   strategies: 'стратегии', sections: 'разделы', tasks: 'задачи', meetings: 'встречи',
   homeworks: 'домашние задания', homework_items: 'снимки задач', task_materials: 'материалы задач',
   homework_item_materials: 'материалы в снимках',

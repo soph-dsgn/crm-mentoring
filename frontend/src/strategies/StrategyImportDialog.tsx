@@ -4,8 +4,9 @@ import type { StrategyImportDraft, StrategyImportResult } from '../api/contracts
 import { strategiesApi } from '../api/strategies'
 import { STUDY_STATUS } from '../data'
 import { Dialog } from '../Dialogs'
+import Select from '../Select'
 import type { Student } from '../types'
-import { buildImportPayload, countLabel, currentProfileValue, defaultProfileSelection, importWarningLabel, MAX_STRATEGY_PDF_BYTES, profileFieldLabels, sourceNameMismatch, statusCounts, strategyImportErrorMessage, taskTotal, type ProfileField, type ProfileSelection } from './strategyImportState'
+import { BASE_STAGES, buildImportPayload, countLabel, currentProfileValue, defaultProfileSelection, importWarningLabel, MAX_STRATEGY_PDF_BYTES, profileFieldLabels, sourceNameMismatch, statusCounts, strategyImportErrorMessage, taskTotal, type ProfileField, type ProfileSelection } from './strategyImportState'
 
 type Flow = 'idle' | 'reading' | 'preview' | 'importing' | 'complete'
 const profileFields: ProfileField[] = ['point_a', 'point_b', 'telegram']
@@ -23,6 +24,7 @@ export default function StrategyImportDialog({ open, student, onClose, onImporte
   const [draft, setDraft] = useState<StrategyImportDraft | null>(null)
   const [selection, setSelection] = useState<ProfileSelection>({ point_a: false, point_b: false, telegram: false })
   const [expanded, setExpanded] = useState<number[]>([])
+  const [stages, setStages] = useState<string[]>([])
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<StrategyImportResult | null>(null)
@@ -38,7 +40,7 @@ export default function StrategyImportDialog({ open, student, onClose, onImporte
     setFlow('reading'); setError(''); setDraft(null); setFileName(file.name)
     try {
       const next = await strategiesApi.previewImport(student.id, file)
-      setDraft(next); setSelection(defaultProfileSelection(student, next.profile)); setExpanded([]); setFlow('preview')
+      setDraft(next); setStages(next.sections.map(section => section.title)); setSelection(defaultProfileSelection(student, next.profile)); setExpanded([]); setFlow('preview')
     } catch (caught) {
       setFlow('idle'); setError(strategyImportErrorMessage(caught))
     } finally { pendingRef.current = false }
@@ -51,13 +53,16 @@ export default function StrategyImportDialog({ open, student, onClose, onImporte
     if (!draft || pendingRef.current) return
     pendingRef.current = true
     setFlow('importing'); setError('')
+    let next: StrategyImportResult
     try {
-      const next = await strategiesApi.applyImport(student.id, buildImportPayload(draft, student, selection, fileName))
-      setResult(next); setFlow('complete')
-      await onImported(next)
+      next = await strategiesApi.applyImport(student.id, buildImportPayload(draft, student, selection, fileName, stages))
     } catch (caught) {
       setFlow('preview'); setError(strategyImportErrorMessage(caught))
+      return
     } finally { pendingRef.current = false }
+    // The import is saved: the dialog can close right away while the profile refreshes in the background.
+    setResult(next); setFlow('complete')
+    try { await onImported(next) } catch { /* the strategy reloads on the next visit */ }
   }
 
   const busy = flow === 'reading' || flow === 'importing'
@@ -78,11 +83,12 @@ export default function StrategyImportDialog({ open, student, onClose, onImporte
         {mismatch && <div className="knowledge-alert warning" role="alert"><WarningCircle size={18}/><span>В файле указано имя «{mismatch}», а профиль — «{student.name}». Проверьте, что выбран нужный файл</span></div>}
         <div className="knowledge-import-counts">{statusCounts(draft).map(([status, label, count]) => <div key={status}><span>{label}</span><strong>{count}</strong></div>)}</div>
         <div className="strategy-import-sections">
-          <h4>Разделы и задачи</h4>
+          <h4>Разделы из Notion → этапы стратегии</h4>
           {draft.sections.map((section, index) => {
             const open = expanded.includes(index)
             return <div className="strategy-import-section" key={`${index}:${section.title}`}>
-              <button type="button" aria-expanded={open} onClick={() => setExpanded(current => open ? current.filter(item => item !== index) : [...current, index])}><span>{section.title}</span><small>{countLabel(section.tasks.length, 'задача', 'задачи', 'задач')}</small><CaretDown size={16} className={open ? 'is-open' : ''}/></button>
+              <div className="strategy-import-stage"><span>{section.source_title || section.title}</span><span aria-hidden="true">→</span><Select aria-label={`Этап для раздела ${section.source_title || section.title}`} value={stages[index] ?? section.title} disabled={busy} onChange={event => setStages(current => current.map((value, position) => position === index ? event.target.value : value))}>{[...BASE_STAGES, ...(section.source_title && !(BASE_STAGES as readonly string[]).includes(section.source_title) ? [section.source_title] : [])].map(option => <option key={option} value={option}>{option === section.source_title ? `Отдельный раздел «${option}»` : option}</option>)}</Select></div>
+              <button type="button" aria-expanded={open} onClick={() => setExpanded(current => open ? current.filter(item => item !== index) : [...current, index])}><span>Задачи раздела</span><small>{countLabel(section.tasks.length, 'задача', 'задачи', 'задач')}</small><CaretDown size={16} className={open ? 'is-open' : ''}/></button>
               {open && <ol>{section.tasks.map((task, taskIndex) => <li key={taskIndex}><span>{task.title}</span><small className={`strategy-import-status status-${task.study_status}`}>{STUDY_STATUS[task.study_status]}</small></li>)}</ol>}
             </div>
           })}

@@ -327,3 +327,7 @@
     transition: background-color var(--motion-fast) var(--motion-ease-out);
   }
 }
+
+.task-priority { display:inline-flex; align-items:center; height:24px; padding:0 9px; border-radius:999px; background:#f1f2f5; color:#5b606b; font-size:12px; font-weight:600; white-space:nowrap; }
+.task-priority.priority-medium { background:#fff4e2; color:#845a1b; }
+.task-priority.priority-high { background:#ffe9e4; color:#b1402b; }

@@ -42,6 +42,7 @@ from app.modules.strategies.service import (
     create_section,
     create_strategy,
     create_task,
+    delete_task,
     get_approval,
     get_section,
     get_strategy,
@@ -314,6 +315,19 @@ def archive_task_endpoint(
     _: SameOrigin,
 ):
     return _archive_task(task_id, payload, request, database, context, archived=True)
+
+
+@router.post("/strategy-tasks/{task_id}/delete", status_code=204)
+def delete_task_endpoint(
+    task_id: str,
+    payload: VersionRequest,
+    database: Database,
+    context: MutationContext,
+    _: SameOrigin,
+) -> None:
+    task = get_task(database, context.user, task_id, write=True)
+    delete_task(database, context.user, task, payload.expected_version)
+    commit(database)
 
 
 @router.post("/strategy-tasks/{task_id}/restore", response_model=TaskRead)

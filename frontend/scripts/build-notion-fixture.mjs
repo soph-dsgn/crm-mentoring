@@ -1,6 +1,6 @@
 // Builds a synthetic Notion-like strategy PDF for backend parser tests.
 // The page mimics the Notion "Export as PDF" layout: a large page title, "Точка А/Б" tables
-// and bordered strategy tables with narrow columns. «Часть 2» deliberately has no repeated
+// and bordered strategy tables with narrow columns. «Часть 2» uses the regular weight of newer exports and deliberately has no repeated
 // header row after the page break. All names and texts are fictional.
 // Usage from frontend/: node scripts/build-notion-fixture.mjs
 import { chromium } from '@playwright/test'
@@ -33,7 +33,7 @@ const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>
     <tr><td></td><td>Подготовить резюме</td><td></td><td><b>Промпт для кейса</b> внутри ячейки</td><td></td><td>Hold</td></tr>
     <tr><td></td><td>Задача без статуса</td><td></td><td></td><td></td><td></td></tr>
   </table>
-  <h3>Часть 2</h3>
+  <h3 style="font-weight:400">Часть 2</h3>
   <table><colgroup><col class="property"><col class="title"><col class="period"><col class="comment"><col class="material"><col class="status"></colgroup>
     <tr><th>P</th><th>Этап</th><th>Период</th><th>Комментарии</th><th>Материалы</th><th>Статус</th></tr>
     ${fillerRows}

@@ -213,7 +213,7 @@ export function useServerStrategies(identityKey: string, students: Student[]) {
 
   const createTask = useCallback(async (draft: StrategyTask) => {
     if (!draft.sectionId) throw new ApiError(422, 'section_required', 'Section is required')
-    const wire = await strategiesApi.createTask(draft.sectionId, { title: draft.title.trim(), description: draft.description, materials: draft.materials, links: taskLinks(draft), blocker: draft.blocker, period_text: draft.period, due_at: draft.dueAt || null, position: draft.order })
+    const wire = await strategiesApi.createTask(draft.sectionId, { title: draft.title.trim(), description: draft.description, materials: draft.materials, links: taskLinks(draft), blocker: draft.blocker, priority: draft.priority ?? '', period_text: draft.period, due_at: draft.dueAt || null, position: draft.order })
     const next = mapTaskWire(wire, null)
     markStudentChanged(draft.studentId)
     setTasks(items => replaceById(items, next))
@@ -221,7 +221,7 @@ export function useServerStrategies(identityKey: string, students: Student[]) {
   }, [markStudentChanged, mapTaskWire])
 
   const updateTask = useCallback(async (task: StrategyTask) => {
-    const wire = await withConflictRefresh(task.studentId, () => strategiesApi.updateTask(task.id, { expected_version: task.version ?? 1, title: task.title.trim(), description: task.description, materials: task.materials, links: taskLinks(task), blocker: task.blocker, period_text: task.period, due_at: task.dueAt || null }))
+    const wire = await withConflictRefresh(task.studentId, () => strategiesApi.updateTask(task.id, { expected_version: task.version ?? 1, title: task.title.trim(), description: task.description, materials: task.materials, links: taskLinks(task), blocker: task.blocker, priority: task.priority ?? '', period_text: task.period, due_at: task.dueAt || null }))
     const next = mapTaskWire(wire)
     markStudentChanged(task.studentId)
     setTasks(items => replaceById(items, next))
@@ -243,6 +243,12 @@ export function useServerStrategies(identityKey: string, students: Student[]) {
     setTasks(items => replaceById(items, next))
     return next
   }, [markStudentChanged, mapTaskWire, withConflictRefresh])
+
+  const deleteTask = useCallback(async (task: StrategyTask) => {
+    await withConflictRefresh(task.studentId, () => strategiesApi.deleteTask(task.id, task.version ?? 1))
+    markStudentChanged(task.studentId)
+    setTasks(items => items.filter(item => item.id !== task.id))
+  }, [markStudentChanged, withConflictRefresh])
 
   const reorderTasks = useCallback(async (task: StrategyTask, delta: number) => {
     const peers = tasks.filter(item => item.sectionId === task.sectionId).sort((a, b) => a.order - b.order)
@@ -306,5 +312,5 @@ export function useServerStrategies(identityKey: string, students: Student[]) {
     setTasks(items => replaceById(items, next))
   }
 
-  return { removeSection, moveTask, strategies, sections, tasks, status, error, partialErrorCount, load, refreshStudent, evictStudent, ensureStrategy, createSection, renameSection, reorderSections, createTask, updateTask, changeStatus, setTaskArchived, reorderTasks, loadHistory, createApproval, transitionApproval }
+  return { removeSection, moveTask, strategies, sections, tasks, status, error, partialErrorCount, load, refreshStudent, evictStudent, ensureStrategy, createSection, renameSection, reorderSections, createTask, updateTask, changeStatus, setTaskArchived, deleteTask, reorderTasks, loadHistory, createApproval, transitionApproval }
 }

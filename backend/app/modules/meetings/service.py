@@ -8,8 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import can_read_student, can_update_student
-from app.modules.groups.models import Group
+from app.modules.auth.authorization import (
+    can_read_student,
+    can_update_student,
+    student_write_condition,
+)
 from app.modules.meetings.models import Meeting
 from app.modules.meetings.schemas import MeetingCreate, MeetingUpdate
 from app.modules.students.models import Student
@@ -40,11 +43,9 @@ def get_student(database: Session, actor: User, student_id: str, *, write: bool)
 
 
 def _write_scope(student_id: str, actor: User):
-    statement = (
-        select(Student.id).join(Group, Student.group_id == Group.id).where(Student.id == student_id)
-    )
+    statement = select(Student.id).where(Student.id == student_id)
     if not actor.is_owner:
-        statement = statement.where(Group.curator_id == actor.id)
+        statement = statement.where(student_write_condition(actor))
     return exists(statement)
 
 

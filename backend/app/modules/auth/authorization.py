@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends, status
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
@@ -172,7 +172,22 @@ def can_read_student(actor: User, student: Student) -> bool:
 
 
 def can_update_student(actor: User, student: Student) -> bool:
-    return is_active_admin(actor) and (actor.is_owner or student.group.curator_id == actor.id)
+    """Owner edits everyone; a curator edits students of own groups and own unassigned ones."""
+    if not is_active_admin(actor):
+        return False
+    if actor.is_owner:
+        return True
+    if student.group_id is None:
+        return student.created_by_user_id == actor.id
+    return student.group.curator_id == actor.id
+
+
+def student_write_condition(actor: User):
+    """SQL form of can_update_student for non-owner write scopes (Student must be in FROM)."""
+    return or_(
+        Student.group_id.in_(select(Group.id).where(Group.curator_id == actor.id)),
+        and_(Student.group_id.is_(None), Student.created_by_user_id == actor.id),
+    )
 
 
 def _not_found(resource: str) -> ApiError:

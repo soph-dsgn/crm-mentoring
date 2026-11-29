@@ -28,7 +28,7 @@ export default function TaskDetail({task,studentName,groupName,sectionTitle,onSt
   const materialLinks=materialValues.map(safeExternalUrl).filter((value):value is string=>Boolean(value))
   const otherMaterials=materialValues.filter(value=>!safeExternalUrl(value))
   return <div className="task-detail">
-    <p className="task-detail-context">{groupName || 'Группа не найдена'} · {studentName || 'Ученица не найдена'}</p>
+    <p className="task-detail-context">{groupName || 'Группа не найдена'} · {studentName || 'Ученик не найден'}</p>
     <p className="task-detail-description">{task.description || 'Описание пока не добавлено'}</p>
     <div className="task-detail-primary">
       <div><span>Выполнение</span><TaskStatusSelect ariaLabel="Статус задачи" value={task.studyStatus} disabled={!canEdit||Boolean(task.archivedAt)||reviewLocked} title={task.archivedAt?'Сначала восстановите задачу':undefined} options={task.serverBacked?studyStatusOptions(task.studyStatus):undefined} onChange={onStatus}/></div>

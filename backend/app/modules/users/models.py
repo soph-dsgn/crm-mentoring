@@ -5,7 +5,16 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, String, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.db.base import Base
@@ -46,6 +55,7 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(
         String(120), nullable=False, default="", server_default=""
     )
+    photo: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     normalized_login: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     role: Mapped[UserRole] = mapped_column(user_role_type(), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -74,6 +84,7 @@ class User(Base):
         back_populates="user",
         passive_deletes=True,
         uselist=False,
+        foreign_keys="[Student.user_id, Student.user_role]",
     )
     auth_sessions: Mapped[list[AuthSession]] = relationship(
         back_populates="user",

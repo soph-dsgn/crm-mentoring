@@ -67,6 +67,7 @@ class GroupSummary(BaseModel):
 
     id: str
     curator_id: str
+    curator_name: str = ""
     name: str
     starts_at: date
     ends_at: date | None

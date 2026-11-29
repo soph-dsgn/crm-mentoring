@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { TASK_PRIORITY } from './data'
 import { ArrowSquareOutIcon as ExternalLink } from '@phosphor-icons/react'
 import TaskStatusSelect from './TaskStatusSelect'
 import { hasTechnicalUntitledTitle } from './taskPresentation'
@@ -14,11 +15,13 @@ type Props = {
   statusDisabled?: boolean
   statusTitle?: string
   badge?: ReactNode
+  /** Keep the checkbox column so cards without a checkbox stay aligned in a selectable list. */
+  selectionSlot?: boolean
   actions?: ReactNode
   statusOptions?: StudyStatus[]
 }
 
-export default function TaskCard({ task, selected, onSelect, onOpen, onStatus, statusDisabled = false, statusTitle, badge, actions, statusOptions }: Props) {
+export default function TaskCard({ task, selected, onSelect, onOpen, onStatus, statusDisabled = false, statusTitle, badge, actions, statusOptions, selectionSlot = false }: Props) {
   const hideTitle = hasTechnicalUntitledTitle(task)
   const values=[task.url,...task.materials].filter(Boolean)
   const links=values.map(safeExternalUrl).filter((value):value is string=>Boolean(value))
@@ -26,7 +29,8 @@ export default function TaskCard({ task, selected, onSelect, onOpen, onStatus, s
   const notes=values.filter(value=>!safeExternalUrl(value))
   const openLabel = hideTitle ? 'Открыть задачу без названия' : `Открыть задачу: ${task.title}`
 
-  return <article className={`task-card ${hideTitle ? 'task-card-technical' : ''} ${onSelect ? '' : 'task-card-no-check'}`}>
+  return <article className={`task-card ${hideTitle ? 'task-card-technical' : ''} ${onSelect || selectionSlot ? '' : 'task-card-no-check'}`}>
+    {!onSelect && selectionSlot && <span className="task-card-check" aria-hidden="true"/>}
     {onSelect && <label className="task-card-check">
       <input type="checkbox" checked={Boolean(selected)} onChange={onSelect} aria-label={hideTitle ? 'Выбрать задачу для ДЗ' : `Выбрать для ДЗ: ${task.title}`}/>
     </label>}
@@ -44,7 +48,7 @@ export default function TaskCard({ task, selected, onSelect, onOpen, onStatus, s
         {notes.map((note, index) => <span key={`${note}-${index}`}>{note}</span>)}
       </div>}
     </div>
-    <div className="task-card-status">{badge}<TaskStatusSelect value={task.studyStatus} onChange={onStatus} ariaLabel={hideTitle ? 'Статус задачи без названия' : `Статус задачи: ${task.title}`} disabled={statusDisabled} title={statusTitle} options={statusOptions}/></div>
+    <div className="task-card-status">{task.priority ? <small className={`task-priority priority-${task.priority}`}>{TASK_PRIORITY[task.priority]}</small> : null}{badge}<TaskStatusSelect value={task.studyStatus} onChange={onStatus} ariaLabel={hideTitle ? 'Статус задачи без названия' : `Статус задачи: ${task.title}`} disabled={statusDisabled} title={statusTitle} options={statusOptions}/></div>
     {actions && <div className="task-card-actions">{actions}</div>}
   </article>
 }

@@ -101,11 +101,12 @@ def test_group_can_contain_multiple_students(session: Session) -> None:
     assert second.group is cohort
 
 
-def test_student_has_exactly_one_group(session: Session) -> None:
-    session.add(Student(name="Orphan student"))
+def test_student_may_exist_without_group(session: Session) -> None:
+    student = Student(name="Unassigned student")
+    session.add(student)
+    session.commit()
 
-    with pytest.raises(IntegrityError):
-        session.commit()
+    assert student.group_id is None
 
 
 def test_student_account_is_nullable_for_legacy_profile(session: Session) -> None:

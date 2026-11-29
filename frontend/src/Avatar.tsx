@@ -1,8 +1,14 @@
+import { useEffect } from 'react'
 import type { Student } from './types'
+import { avatarUrl, isPhoto, rememberAvatar, rememberedAvatar } from './avatarCache'
 
 export default function Avatar({ student, size = 'md', className = '' }: { student: Student; size?: 'sm'|'md'|'lg'|'xl'; className?: string }) {
   const index = Math.max(0, student.avatarIndex % 16)
-  const photo = /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(student.photo) ? student.photo : ''
+  // A cached, pre-decoded URL keeps the photo from blinking when the page changes.
+  // Lists come without photos: until the profile loads, show the photo remembered for this exact version.
+  const source = student.detailLoaded || !student.serverBacked ? student.photo : rememberedAvatar(`student:${student.id}`, student.version)
+  const photo = isPhoto(source) ? avatarUrl(source) : ''
+  useEffect(() => { if (student.serverBacked && student.detailLoaded) rememberAvatar(`student:${student.id}`, student.photo, student.version) }, [student.detailLoaded, student.id, student.photo, student.serverBacked, student.version])
   if (!photo && student.avatarIndex < 0) return <span className={`photo-avatar avatar-initials avatar-${size} ${className}`} role="img" aria-label={`Аватар: ${student.name}`}>{student.name.slice(0,1)||'+'}</span>
   const style = photo
     ? { backgroundImage: `url(${photo})`, backgroundSize: 'cover', backgroundPosition: 'center' }

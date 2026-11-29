@@ -5,6 +5,7 @@ import { ApiError, setSessionExpiredHandler } from '../api/http'
 import { authReducer, initialAuthState } from './authState'
 import { AuthContext } from './authContext'
 import { closeSession, refreshSession, restoreSession } from './session'
+import { forgetAvatars } from '../avatarCache'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialAuthState)
@@ -66,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const action = await closeSession(() => authApi.logout())
     forgetTemporaryPassword()
+    forgetAvatars()
     dispatch(action)
   }, [forgetTemporaryPassword])
 

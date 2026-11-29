@@ -5,6 +5,7 @@ import { IconContext } from '@phosphor-icons/react'
 import App from './App'
 import { AuthGate } from './auth/AuthGate'
 import { AuthProvider } from './auth/AuthProvider'
+import { warmUpAvatars } from './avatarCache'
 import '@fontsource-variable/manrope/index.css'
 import './styles.css'
 import './vision-ui.css'
@@ -20,4 +21,5 @@ import './accounts/account-admin.css'
 import './student/student.css'
 import './migration/migration.css'
 
+warmUpAvatars()
 createRoot(document.getElementById('root')!).render(<React.StrictMode><IconContext.Provider value={{weight:'fill'}}><MotionConfig reducedMotion="user"><AuthProvider><AuthGate><App /></AuthGate></AuthProvider></MotionConfig></IconContext.Provider></React.StrictMode>)

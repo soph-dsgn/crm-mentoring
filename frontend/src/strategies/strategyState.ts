@@ -33,7 +33,7 @@ export function taskFromApi(task: StrategyTaskRead, studentId: string, approval?
     status: task.study_status === 'done' ? 'done' : task.study_status === 'not_started' ? 'backlog' : 'progress',
     studyStatus: task.study_status, sectionId: task.section_id, period: task.period_text, materials: task.materials,
     owner: 'Не назначен', dueAt: task.due_at ?? '', url: links[0] ?? '', comments: '', order: task.position,
-    blocker: task.blocker, createdAt: task.created_at, updatedAt: task.updated_at, reviewStatus: task.review_status,
+    blocker: task.blocker, priority: task.priority ?? '', createdAt: task.created_at, updatedAt: task.updated_at, reviewStatus: task.review_status,
     approvalStatus: approval?.status ?? null, approvalType: '', approvalSentAt: approval && approval.status !== 'to_send' ? approval.created_at : '',
     approvalComment: approval?.comment ?? '', history: history.map(historyFromApi), archivedAt: task.archived_at ?? '',
     serverBacked: true, strategyId: task.strategy_id, version: task.version, approvalId: approval?.id, approvalVersion: approval?.version, serverLinks: { ...task.links },
@@ -53,6 +53,8 @@ export function strategyErrorMessage(error: unknown): string {
   switch (error.code) {
     case 'connection_error': return 'Не удалось подключиться к серверу'
     case 'forbidden': return 'У вас нет прав изменять эту стратегию'
+    case 'task_not_archived': return 'Сначала переместите задачу в архив'
+    case 'task_in_homework': return 'Задача входит в домашнее задание и нужна для истории работ. Её можно оставить в архиве'
     case 'approval_owner_only': return 'Решение по согласованию принимает только Аня'
     case 'approval_comment_required': return 'Напишите, что нужно поправить'
     case 'not_found': return 'Стратегия или задача больше недоступна'

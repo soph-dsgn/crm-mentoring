@@ -34,6 +34,7 @@ from app.modules.students.service import (
     archive_student,
     create_student,
     list_students,
+    list_unassigned_students,
     restore_student,
     transfer_student,
     update_student,
@@ -84,6 +85,31 @@ def create_student_endpoint(
     student = create_student(database, context.user, group, payload)
     commit(database)
     return student
+
+
+@router.post(
+    "/api/v1/students",
+    response_model=StudentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_unassigned_student_endpoint(
+    payload: StudentCreate,
+    database: Database,
+    context: MutationContext,
+    _: SameOrigin,
+) -> Student:
+    student = create_student(database, context.user, None, payload)
+    commit(database)
+    return student
+
+
+@router.get("/api/v1/students/unassigned", response_model=StudentList)
+def list_unassigned_students_endpoint(database: Database, context: QueryContext) -> StudentList:
+    students = list_unassigned_students(database, context.user)
+    database.commit()
+    return StudentList(
+        items=[StudentSummary.model_validate(student) for student in students], next_cursor=None
+    )
 
 
 @router.get("/api/v1/students/{student_id}", response_model=StudentRead | StudentSelfRead)

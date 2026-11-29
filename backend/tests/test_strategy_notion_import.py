@@ -17,6 +17,7 @@ from app.modules.strategies.notion_import import (
     MAX_PDF_BYTES,
     join_wrapped_lines,
     parse_notion_pdf,
+    suggest_stage,
 )
 from app.modules.students.models import Student
 from app.modules.users.audit import AuditEvent
@@ -45,7 +46,8 @@ def draft(fixture_pdf: bytes):
 
 def test_parser_reads_sections_tasks_statuses_and_links(draft) -> None:
     assert draft.source_title == "Тестовая | Стратегия действий"
-    assert [section.title for section in draft.sections] == ["Часть 1", "Часть 2"]
+    assert [section.source_title for section in draft.sections] == ["Часть 1", "Часть 2"]
+    assert [section.title for section in draft.sections] == ["03 Портфолио", "03 Портфолио"]
     first = draft.sections[0].tasks
     assert [task.title for task in first] == [
         "Зарегистрироваться в Notion",
@@ -187,7 +189,7 @@ def test_preview_requires_write_access_csrf_and_pdf(strategy_api, fixture_pdf) -
     response = client.post(url, content=fixture_pdf, headers={**headers, **pdf_headers})
     assert response.status_code == 200
     body = response.json()
-    assert [section["title"] for section in body["sections"]] == ["Часть 1", "Часть 2"]
+    assert [section["source_title"] for section in body["sections"]] == ["Часть 1", "Часть 2"]
     assert body["profile"]["telegram"] == "https://t.me/test_handle"
 
 
@@ -227,13 +229,14 @@ def test_apply_creates_strategy_tasks_and_profile_in_one_step(strategy_api, draf
         sections = database.scalars(
             select(StrategySection).order_by(StrategySection.position)
         ).all()
-        assert [section.title for section in sections] == ["Часть 1", "Часть 2"]
+        assert [section.title for section in sections] == ["03 Портфолио"]
         tasks = database.scalars(
             select(StrategyTask)
             .where(StrategyTask.section_id == sections[0].id)
             .order_by(StrategyTask.position)
         ).all()
-        assert [task.study_status for task in tasks] == [
+        assert len(tasks) == sum(len(section.tasks) for section in draft.sections)
+        assert [task.study_status for task in tasks[:4]] == [
             StudyStatus.DONE,
             StudyStatus.IN_PROGRESS,
             StudyStatus.HOLD,
@@ -293,7 +296,7 @@ def test_apply_rejects_non_empty_strategy_and_stale_profile(strategy_api, draft)
     assert repeated.status_code == 409
     assert repeated.json()["error"]["code"] == "strategy_not_empty"
     with factory() as database:
-        assert len(database.scalars(select(StrategySection)).all()) == 2
+        assert len(database.scalars(select(StrategySection)).all()) == 1
 
 
 def test_apply_validates_payload_and_rbac(strategy_api, draft) -> None:
@@ -311,3 +314,65 @@ def test_apply_validates_payload_and_rbac(strategy_api, draft) -> None:
     invalid = _apply_payload(draft)
     invalid["sections"][0]["tasks"][0]["study_status"] = "unknown"
     assert client.post(url, json=invalid, headers=headers).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("source", "stage"),
+    [
+        ("Вводная часть", "01 Введение"),
+        ("Тренировки", "02 Тренировки"),
+        ("Часть 2", "03 Портфолио"),
+        ("Отклики", "04 Отклики"),
+        ("Свой раздел", "Свой раздел"),
+    ],
+)
+def test_sections_are_suggested_to_programme_stages(source: str, stage: str) -> None:
+    assert suggest_stage(source) == stage
+
+
+def test_import_fills_base_stages_of_new_student(strategy_api, draft) -> None:
+    client, factory = strategy_api
+    curator = add_user(client, factory, "curator")
+    group = add_group(factory, curator)
+    headers = authenticate(client, curator.login)
+    student = client.post(
+        f"/api/v1/groups/{group.id}/students", json={"name": "Новая"}, headers=headers
+    ).json()
+    payload = _apply_payload(draft, version=student["version"])
+    payload["sections"][1]["title"] = "04 Отклики"
+
+    response = client.post(
+        f"/api/v1/students/{student['id']}/strategy-import", json=payload, headers=headers
+    )
+
+    assert response.status_code == 201, response.text
+    with factory() as database:
+        sections = database.scalars(
+            select(StrategySection).order_by(StrategySection.position)
+        ).all()
+        assert [section.title for section in sections] == [
+            "01 Введение",
+            "02 Тренировки",
+            "03 Портфолио",
+            "04 Отклики",
+        ]
+        counts = {
+            section.title: len(
+                database.scalars(
+                    select(StrategyTask).where(StrategyTask.section_id == section.id)
+                ).all()
+            )
+            for section in sections
+        }
+        assert counts == {
+            "01 Введение": 0,
+            "02 Тренировки": 0,
+            "03 Портфолио": len(draft.sections[0].tasks),
+            "04 Отклики": len(draft.sections[1].tasks),
+        }
+
+
+def test_generic_section_stage_follows_its_tasks() -> None:
+    tasks = ["Тестовые собеседования", "Таблица откликов", "Тестовые задания", "Вайтборд"]
+    assert suggest_stage("Часть 3", tasks) == "04 Отклики"
+    assert suggest_stage("Часть 2", ["Собрать кейсы", "Концепты"]) == "03 Портфолио"

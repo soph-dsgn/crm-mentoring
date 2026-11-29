@@ -8,7 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import can_read_student, can_update_student, is_owner
+from app.modules.auth.authorization import (
+    can_read_student,
+    can_update_student,
+    is_owner,
+    student_write_condition,
+)
 from app.modules.auth.dependencies import utc_now
 from app.modules.groups.models import Group
 from app.modules.legacy_io.models import LegacyIdMapping
@@ -98,26 +103,25 @@ def get_task(database: Session, actor: User, task_id: str, *, write: bool) -> St
     return task
 
 
-def _group_id(database: Session, strategy_id: str) -> str:
-    group_id = database.scalar(
+def _group_id(database: Session, strategy_id: str) -> str | None:
+    row = database.execute(
         select(Student.group_id)
         .join(Strategy, Strategy.student_id == Student.id)
         .where(Strategy.id == strategy_id)
-    )
-    if group_id is None:
+    ).first()
+    if row is None:
         raise _not_found("Strategy")
-    return group_id
+    return row[0]
 
 
 def _write_scope(strategy_id: str, actor: User):
     statement = (
         select(Strategy.id)
         .join(Student, Strategy.student_id == Student.id)
-        .join(Group, Student.group_id == Group.id)
         .where(Strategy.id == strategy_id)
     )
     if not actor.is_owner:
-        statement = statement.where(Group.curator_id == actor.id)
+        statement = statement.where(student_write_condition(actor))
     return exists(statement)
 
 
@@ -158,12 +162,18 @@ def create_strategy(
     student: Student,
     payload: StrategyCreate,
 ) -> Strategy:
-    statement = update(Group).where(Group.id == student.group_id)
-    if not is_owner(actor):
-        statement = statement.where(Group.curator_id == actor.id)
-    result = database.execute(
-        statement.values(version=Group.version).execution_options(synchronize_session=False)
-    )
+    # Lock the row that grants write access: the group, or the unassigned student itself.
+    if student.group_id is not None:
+        statement = update(Group).where(Group.id == student.group_id)
+        if not is_owner(actor):
+            statement = statement.where(Group.curator_id == actor.id)
+        statement = statement.values(version=Group.version)
+    else:
+        statement = update(Student).where(Student.id == student.id, Student.group_id.is_(None))
+        if not is_owner(actor):
+            statement = statement.where(Student.created_by_user_id == actor.id)
+        statement = statement.values(version=Student.version)
+    result = database.execute(statement.execution_options(synchronize_session=False))
     if result.rowcount != 1:
         database.rollback()
         raise _conflict("curator_assignment_changed", "Curator assignment changed")
@@ -648,6 +658,63 @@ def set_task_archived(
         details={"task_id": task.id},
     )
     return task
+
+
+def delete_task(
+    database: Session,
+    actor: User,
+    task: StrategyTask,
+    expected_version: int,
+) -> None:
+    """Permanently delete an archived task that no homework snapshot refers to."""
+    if task.archived_at is None:
+        raise _conflict("task_not_archived", "Move the task to the archive before deleting it")
+    strategy = database.get(Strategy, task.strategy_id)
+    if strategy is None:
+        raise _not_found("Strategy")
+    _lock_strategy_write(database, strategy, actor)
+    if task.version != expected_version:
+        database.rollback()
+        raise _conflict("version_conflict", "Task changed by another request")
+    from app.modules.homeworks.models import HomeworkItem  # local: homeworks depend on strategies
+
+    if database.scalar(select(HomeworkItem.id).where(HomeworkItem.task_id == task.id).limit(1)):
+        raise _conflict("task_in_homework", "Task is part of a homework history")
+    group_id = _group_id(database, task.strategy_id)
+    history = database.scalars(
+        select(TaskHistory).where(TaskHistory.task_id == task.id).order_by(TaskHistory.created_at)
+    ).all()
+    # The append-only audit log keeps what the task and its history were.
+    details = {
+        "task_id": task.id,
+        "strategy_id": task.strategy_id,
+        "title": task.title,
+        "description": task.description,
+        "study_status": task.study_status.value,
+        "history": [
+            {
+                "event_type": item.event_type,
+                "actor_user_id": item.actor_user_id,
+                "created_at": item.created_at.isoformat(),
+                "details": item.details,
+            }
+            for item in history
+        ],
+    }
+    database.execute(delete(AnyaApproval).where(AnyaApproval.task_id == task.id))
+    database.execute(delete(TaskHistory).where(TaskHistory.task_id == task.id))
+    database.execute(
+        delete(StrategyTask).where(
+            StrategyTask.id == task.id, StrategyTask.version == expected_version
+        )
+    )
+    record_audit(
+        database,
+        actor=actor,
+        action=AuditAction.TASK_DELETED,
+        target_group_id=group_id,
+        details=details,
+    )
 
 
 def list_history(

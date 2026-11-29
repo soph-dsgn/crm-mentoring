@@ -150,7 +150,15 @@ try {
   assert.equal(archived.homeworks[0].items[0].title, old.title)
   assert.equal(studentTasks(archived, 'student').some(task=>task.id===old.id), false)
   assert.equal(normalizeData(JSON.parse(JSON.stringify(archived))).tasks.find(task=>task.id===old.id)?.archivedAt, '2026-10-22T15:00:00.000Z')
-  assert.match(homeworkText('Настя, твоё ДЗ:', [{ taskId: '1', title: 'Резюме', description: 'Собрать опыт', url: 'https://example.com/template', materials: [], dueAt: '' }], ''), /1\. Резюме — Собрать опыт\nhttps:\/\/example.com\/template/)
+  assert.equal(homeworkText('✳️ Домашнее задание', [
+    { taskId: '1', title: 'Резюме', description: 'Собрать опыт', url: 'https://example.com/template', materials: [], dueAt: '', priority: 'high' },
+    { taskId: '2', title: 'Кейс | UI', description: 'Первая строка\nвторая', url: 'https://app.notion.com/p/private', materials: [], dueAt: '', priority: '' },
+  ], ''), [
+    '✳️ Домашнее задание', '',
+    '| № | Задача | Приоритет |', '|---|---|---|',
+    '| 1 | **Резюме:** Собрать опыт https://example.com/template | 🔥 Высокий |',
+    '| 2 | **Кейс \\| UI:** Первая строка вторая | — |',
+  ].join('\n'))
   const noop = () => {}
   const anyaMarkup = renderToStaticMarkup(React.createElement(AnyaPage, { data: { ...approvalData, tasks: [approvalTask], students: [{ id: 'student', groupId: 'group', name: 'Настя' }], groups: [{ id: 'group', name: 'Группа 1' }] }, onStudent: noop, onTask: noop, onApproval: noop, onRecall: noop, onComment: noop, onType: noop, onMaterial: noop }))
   assert.ok(anyaMarkup.includes('Настя'))
@@ -181,10 +189,17 @@ try {
   assert.ok(!formMarkup.includes('Срок задачи'))
   const groupMarkup=renderToStaticMarkup(React.createElement(GroupsPage,{data:seeded,view:'groups',onView:noop,filter:'active',onFilter:noop,onOpen:noop,onStudent:noop,onNew:noop,onEdit:noop,onStatus:noop,onDelete:noop}))
   assert.ok(groupMarkup.includes('Что показать'))
-  assert.ok(!groupMarkup.includes('Все ученицы'))
+  assert.ok(groupMarkup.includes('Группы и ученики'))
+  assert.ok(groupMarkup.includes('Новая группа')&&!groupMarkup.includes('Новый ученик'))
+  assert.ok(!groupMarkup.includes('roster-section'))
   assert.equal(load(groupMarkup)('.editorial-group-dates').length,seeded.groups.filter(group=>group.status==='active').length)
-  const rosterMarkup=renderToStaticMarkup(React.createElement(GroupsPage,{data:seeded,view:'students',onView:noop,filter:'active',onFilter:noop,onOpen:noop,onStudent:noop,onNew:noop,onEdit:noop,onStatus:noop,onDelete:noop}))
-  assert.ok(rosterMarkup.includes('Все ученицы'))
+  const rosterMarkup=renderToStaticMarkup(React.createElement(GroupsPage,{data:seeded,view:'students',onView:noop,filter:'active',onFilter:noop,onOpen:noop,onStudent:noop,onNew:noop,onEdit:noop,onStatus:noop,onDelete:noop,onNewStudent:noop}))
+  assert.ok(rosterMarkup.includes('Новый ученик')&&!rosterMarkup.includes('Новая группа'))
+  assert.ok(rosterMarkup.includes('roster-section'))
+  const unassigned={...seeded,students:[...seeded.students,{...seeded.students[0],id:'student-unassigned',groupId:'',name:'Без группы Тест'}]}
+  const unassignedMarkup=renderToStaticMarkup(React.createElement(GroupsPage,{data:unassigned,view:'students',onView:noop,filter:'active',onFilter:noop,onOpen:noop,onStudent:noop,onNew:noop,onEdit:noop,onStatus:noop,onDelete:noop}))
+  assert.ok(unassignedMarkup.includes('Без группы: 1'))
+  assert.ok(unassignedMarkup.indexOf('Без группы Тест')<unassignedMarkup.indexOf(seeded.students[0].name+'<'),'ученики без группы показываются первыми')
   const section={id:'section',studentId:'student',title:'Часть 1',order:0,createdAt:''}
   const markup = renderToStaticMarkup(React.createElement(StrategyPlan, { student: { id: 'student', name: 'Настя', stage: 'start' }, groupName:'Группа 1', sections: [section], tasks: [{...old,sectionId:'section'}], onOpenTask: noop, onStatus: noop, onAddTask: noop, onAddSection: noop, onRenameSection: noop, onDeleteSection: noop, onMoveTask: noop, onChangeSection: noop, onGenerate: () => '', onUpdateHomework: noop }))
   assert.ok(markup.includes('Часть 1'))
@@ -265,7 +280,9 @@ try {
   assert.match(flowSource,/Math\.min\(devicePixelRatio\|\|1,1\.5/)
   assert.match(flowSource,/visibilityState==='visible'/)
   assert.match(flowSource,/prefers-reduced-motion/)
-  assert.match(flowSource,/premultipliedAlpha:false/)
+  // Regression: straight alpha rendered an opaque white band in Chrome on some Windows GPUs.
+  assert.match(flowSource,/premultipliedAlpha:true/)
+  assert.match(flowSource,/outColor=vec4\(blue\*alpha,alpha\)/)
   assert.doesNotMatch(flowSource,/outColor=vec4\([^;]+,1\.\);/)
   const flowCss = await readFile(new URL('../src/flow-background.css', import.meta.url),'utf8')
   assert.doesNotMatch(flowCss,/#f7fbff|rgba\(255,255,255/)

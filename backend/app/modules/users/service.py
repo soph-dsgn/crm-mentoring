@@ -250,11 +250,20 @@ def reactivate_student_account(
     return student, user, temporary_password
 
 
-def rename_user(database: Session, actor: User, target: User, display_name: str) -> User:
-    """Only the user or the owner may change a display name; it never affects access."""
+def rename_user(
+    database: Session,
+    actor: User,
+    target: User,
+    display_name: str | None,
+    photo: str | None = None,
+) -> User:
+    """Only the user or the owner may change a name or photo; neither affects access."""
     if target.id != actor.id:
         ensure_owner(actor)
-    target.display_name = display_name
+    if display_name is not None:
+        target.display_name = display_name
+    if photo is not None:
+        target.photo = photo
     record_audit(database, actor=actor, action=AuditAction.USER_RENAMED, target_user_id=target.id)
     return target
 
