@@ -23,6 +23,7 @@ function studentFileErrorMessage(error: unknown): string {
     case 'unsupported_file': return 'Подходят PDF, DOC, DOCX, ODT, RTF, TXT, PPTX, PNG и JPG'
     case 'file_content_mismatch': return 'Содержимое файла не совпадает с его расширением'
     case 'empty_file': return 'Файл пустой'
+    case 'student_archived': return 'Профиль в архиве — сначала восстановите его'
     case 'file_limit_reached': return 'У ученика уже 30 файлов — удалите неактуальные'
     case 'forbidden': return 'У вас нет прав менять файлы этого ученика'
     case 'not_found': return 'Файл больше недоступен'

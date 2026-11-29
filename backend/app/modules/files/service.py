@@ -128,6 +128,8 @@ def upload_file(
     body: bytes,
 ) -> StudentFile:
     student: Student = get_student(database, actor, student_id, write=True)
+    if student.archived_at is not None:
+        raise ApiError(status.HTTP_409_CONFLICT, "student_archived", "Restore the profile first")
     if not body:
         raise _invalid("empty_file", "File is empty")
     name = clean_filename(filename)

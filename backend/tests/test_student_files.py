@@ -6,7 +6,9 @@ from sqlalchemy import select
 
 from app.modules.files.models import StudentFile, StudentFileCompression
 from app.modules.files.service import MAX_FILES_PER_STUDENT
+from app.modules.students.models import Student
 from app.modules.users.audit import AuditAction, AuditEvent
+from app.modules.users.models import UserRole
 from tests.test_groups_students_api import add_group, add_student, add_user, authenticate
 from tests.test_groups_students_api import (
     business_api as business_api,  # noqa: F401  (pytest fixture)
@@ -122,3 +124,33 @@ def test_file_count_per_student_is_limited(business_api) -> None:
     over = upload(client, headers, student.id, PDF, "one-more.pdf")
     assert over.status_code == 409
     assert over.json()["error"]["code"] == "file_limit_reached"
+
+
+def test_student_reads_own_files_but_cannot_change_them(business_api) -> None:
+    client, factory, curator, student = setup(business_api)
+    item = upload(client, authenticate(client, curator.login), student.id, PDF, "cv.pdf").json()
+    learner = add_user(client, factory, "learner", role=UserRole.STUDENT)
+    with factory.begin() as database:
+        database.get(Student, student.id).user_id = learner.id
+    headers = authenticate(client, learner.login)
+
+    assert (
+        client.get(f"/api/v1/student-files/{item['id']}/content", headers=headers).status_code
+        == 200
+    )
+    assert upload(client, headers, student.id, PDF, "cv.pdf").status_code == 403
+    assert client.delete(f"/api/v1/student-files/{item['id']}", headers=headers).status_code == 403
+
+
+def test_archived_profile_rejects_new_files(business_api) -> None:
+    client, factory, curator, student = setup(business_api)
+    headers = authenticate(client, curator.login)
+    archived = client.post(
+        f"/api/v1/students/{student.id}/archive", json={"expected_version": 1}, headers=headers
+    )
+    assert archived.status_code == 200, archived.text
+
+    rejected = upload(client, headers, student.id, PDF, "cv.pdf")
+
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "student_archived"

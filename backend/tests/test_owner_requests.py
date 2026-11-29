@@ -178,3 +178,20 @@ def test_openapi_contains_owner_request_operations(business_api) -> None:
         ("get", f"{URL}/{{request_id}}/activity"),
         ("post", f"{URL}/{{request_id}}/comments"),
     }
+
+
+def test_foreign_curator_cannot_touch_request_thread(business_api) -> None:
+    client, factory = business_api
+    author = add_user(client, factory, "author")
+    other = add_user(client, factory, "other")
+    item = create(client, authenticate(client, author.login))
+    headers = authenticate(client, other.login)
+
+    assert client.get(f"{URL}/{item['id']}/activity", headers=headers).status_code == 404
+    comment = client.post(f"{URL}/{item['id']}/comments", json={"body": "Чужое"}, headers=headers)
+    assert comment.status_code == 404
+    patch = client.patch(
+        f"{URL}/{item['id']}", json={"expected_version": 1, "title": "X"}, headers=headers
+    )
+    assert patch.status_code == 404
+    assert move(client, headers, item, "canceled").status_code == 404
