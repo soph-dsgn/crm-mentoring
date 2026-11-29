@@ -92,6 +92,14 @@ docker run --rm -it \
 Temporary password показывается один раз. Не перенаправляйте вывод и не запускайте bootstrap через
 CI/deployment log.
 
+Промпты общие для всех кураторов и учениц и хранятся в PostgreSQL. После bootstrap загрузите
+утверждённый файл KnowledgeData (например, `knowledge-seed.json` из закрытых материалов переноса)
+одноразовым контейнером. Повторный запуск с тем же файлом не создаёт дублей:
+
+```bash
+docker run --rm   --network kuratorskaya-net   --add-host host.docker.internal:host-gateway   --env-file /srv/kuratorskaya/config/backend.env   --mount type=bind,src=/srv/kuratorskaya/import,dst=/import,readonly   "kuratorskaya-backend:${CRM_IMAGE_TAG}"   python -m app.cli.import_knowledge --file /import/knowledge-seed.json   --owner-login '<OWNER_LOGIN>' --confirm-database '<CRM_DB_NAME>'
+```
+
 ## 5. Запуск
 
 Выберите подтверждённые свободные loopback-порты:

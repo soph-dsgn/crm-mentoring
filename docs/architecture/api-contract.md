@@ -25,6 +25,7 @@
 | POST | `/api/v1/auth/login` | создать серверную сессию, реализован |
 | POST | `/api/v1/auth/logout` | отозвать текущую сессию, реализован |
 | GET | `/api/v1/auth/me` | текущий пользователь, реализован |
+| PATCH | `/api/v1/auth/me` | своё имя `display_name` и фото `photo` (data URL JPEG/PNG/WebP до 300 КБ, пустая строка удаляет) |
 | POST | `/api/v1/auth/change-password` | смена пароля: минимум 8 символов, цифра и спецсимвол. Отзывает все сессии пользователя и выдаёт новую текущему браузеру, возвращает `CurrentUser` |
 
 Endpoint readiness с проверкой БД следует добавить отдельно (`/ready`), чтобы liveness не зависел от временной ошибки БД.
@@ -42,6 +43,7 @@ Endpoint readiness с проверкой БД следует добавить о
 | POST | `/api/v1/admin/students/{student_id}/account` | owner или назначенный куратор привязывает student-аккаунт |
 | GET | `/api/v1/admin/students/{student_id}/account` | owner или назначенный куратор читает безопасные данные аккаунта |
 | POST | `/api/v1/admin/students/{student_id}/deactivate-account` | деактивировать аккаунт без удаления профиля ученицы |
+| POST | `/api/v1/admin/students/{student_id}/reactivate-account` | снова открыть доступ ученице с новым временным паролем |
 | POST | `/api/v1/admin/users/{user_id}/reset-password` | разрешённый admin сбрасывает пароль и отзывает сессии |
 | POST | `/api/v1/admin/groups/{group_id}/reassign-curator` | owner назначает активного admin куратором группы |
 
@@ -74,7 +76,17 @@ Update schemas запрещают лишние поля; `curator_id`, `group_id
 cursor. Групповой список учениц доступен только admin; student использует собственный
 `GET /students/{student_id}`. В student-ответах скрыты личные заметки и внутренний curator ID.
 
-Перенос ученицы выполняется `POST /api/v1/students/{id}/transfer` с `target_group_id` и `expected_version`. Обе группы должны быть вне архива. У куратора должны быть права на обе группы. Владелец может выполнить межкураторский перенос. Меняется связь существующего профиля с группой, версия профиля и аудит. В частичном PATCH профиля отдельную ссылку удаляет значение `null` внутри объекта `links`.
+Ученик может существовать без группы. `POST /api/v1/students` создаёт профиль без группы (с базовыми этапами стратегии и `created_by_user_id` автора), `GET /api/v1/students/unassigned` возвращает профили без группы (только admin). Профиль без группы изменяют его автор и владелец; распределение в группу — тот же `POST /api/v1/students/{id}/transfer`, исходной группы у него нет. `GroupSummary.curator_name` — отображаемое имя куратора группы.
+
+Перенос ученика выполняется `POST /api/v1/students/{id}/transfer` с `target_group_id` и `expected_version`. Обе группы должны быть вне архива. У куратора должны быть права на обе группы. Владелец может выполнить межкураторский перенос. Меняется связь существующего профиля с группой, версия профиля и аудит. В частичном PATCH профиля отдельную ссылку удаляет значение `null` внутри объекта `links`.
+
+## Файлы ученика
+
+`GET`/`POST /api/v1/students/{id}/files` (загрузка — сырые байты, `filename`, `kind`, `tag` в query), `GET /api/v1/student-files/{id}/content`, `DELETE /api/v1/student-files/{id}`. Читают все, кто читает профиль; меняют те, кто может менять ученика. До 10 МБ и 30 файлов на ученика, формат проверяется по сигнатуре. Подробности — `docs/features/student-files.md`.
+
+## Задачи для Ани
+
+Свободные задачи для владельца: `GET`/`POST /api/v1/owner-requests`, `GET`/`PATCH /api/v1/owner-requests/{id}`, `POST /api/v1/owner-requests/{id}/transition`, `GET /api/v1/owner-requests/{id}/activity`, `POST /api/v1/owner-requests/{id}/comments`. Куратор видит только свои задачи, владелец — все. Статусы `new → in_progress → done | declined` меняет только владелец, автор может `canceled` и вернуть в `new`. Тред активности append-only. Подробности — `docs/features/owner-requests.md`.
 
 ## Strategies и homeworks
 
@@ -83,7 +95,7 @@ cursor. Групповой список учениц доступен тольк
 | GET | `/api/v1/students/{id}/strategy` | единственная стратегия ученика |
 | POST | `/api/v1/students/{id}/strategy` | создать стратегию ученика |
 | POST | `/api/v1/students/{id}/strategy-import/preview` | тело `application/pdf` (до 10 МБ, до 80 страниц) — разбор PDF-экспорта Notion без записи: разделы, задачи со статусами, Точка А/Б, Telegram, предупреждения |
-| POST | `/api/v1/students/{id}/strategy-import` | записать подтверждённый черновик в пустую стратегию и выбранные поля профиля; `expected_version` профиля, `409 strategy_not_empty` для непустой стратегии |
+| POST | `/api/v1/students/{id}/strategy-import` | записать подтверждённый черновик в стратегию без задач: разделы Notion раскладываются по этапам (`title` — этап, `source_title` — исходный раздел), пустые этапы заполняются; `expected_version` профиля, `409 strategy_not_empty`, если задачи уже есть |
 | GET/POST | `/api/v1/strategies/{id}/sections` | список / добавить раздел |
 | POST | `/api/v1/strategies/{id}/sections/reorder` | атомарно изменить порядок всех разделов |
 | PATCH | `/api/v1/strategy-sections/{id}` | переименовать раздел по `expected_version` |
@@ -95,6 +107,7 @@ cursor. Групповой список учениц доступен тольк
 | POST | `/api/v1/strategy-tasks/{id}/study-status` | валидируемый переход статуса выполнения |
 | POST | `/api/v1/strategy-tasks/{id}/archive` | архивировать задачу без удаления |
 | POST | `/api/v1/strategy-tasks/{id}/restore` | восстановить архивную задачу |
+| POST | `/api/v1/strategy-tasks/{id}/delete` | удалить навсегда только архивную задачу, не входящую в ДЗ (`409 task_not_archived`, `409 task_in_homework`) |
 | GET | `/api/v1/strategy-tasks/{id}/history` | append-only история задачи |
 | GET | `/api/v1/strategies/{id}/approvals` | постраничный список согласований для кураторов |
 | GET/POST | `/api/v1/strategy-tasks/{id}/approval` | прочитать / создать внутреннее согласование с Аней |
