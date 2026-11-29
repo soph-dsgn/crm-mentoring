@@ -32,7 +32,7 @@ from app.modules.auth.passwords import (
 )
 from app.modules.auth.schemas import ChangePasswordRequest, CurrentUserResponse, LoginRequest
 from app.modules.users.models import User
-from app.modules.users.schemas import DisplayNameUpdate
+from app.modules.users.schemas import ProfileUpdate
 from app.modules.users.service import rename_user
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
@@ -195,12 +195,12 @@ def me(context: Annotated[AuthContext, Depends(require_auth_context)]) -> User:
 
 @router.patch("/me", response_model=CurrentUserResponse)
 def update_me(
-    payload: DisplayNameUpdate,
+    payload: ProfileUpdate,
     database: Annotated[Session, Depends(get_db)],
     context: Annotated[AuthContext, Depends(require_csrf_session)],
     _: Annotated[None, Depends(require_same_origin)],
 ) -> User:
-    rename_user(database, context.user, context.user, payload.display_name)
+    rename_user(database, context.user, context.user, payload.display_name, payload.photo)
     database.commit()
     return context.user
 

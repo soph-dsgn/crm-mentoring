@@ -57,7 +57,7 @@
 /* Product polish: shared spacing, focus and content density. */
 .app-shell::before { display:none; }
 .app-shell { position:relative; isolation:isolate; }
-.app-flow-background { inset:0 0 auto; height:340px; }
+.app-flow-background { inset:0 0 auto; height:460px; }
 .workspace-toolbar,.main,.demo-banner,.save-error { position:relative; z-index:1; }
 .workspace-toolbar { z-index:2; }
 
@@ -173,7 +173,7 @@ html { scrollbar-gutter:stable; }
 .study-section-body { padding:0 0 12px; background:transparent; }
 .meeting-tasks { padding:0; border:0; background:transparent; }
 .meeting-tasks > .section-head { padding:0 4px; }
-@media(max-width:700px){.approval-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.approval-summary>div{min-height:64px}.profile-header{gap:16px}.profile-identity .avatar-lg{width:48px;height:48px}.app-flow-background{height:300px}}
+@media(max-width:700px){.approval-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.approval-summary>div{min-height:64px}.profile-header{gap:16px}.profile-identity .avatar-lg{width:48px;height:48px}.app-flow-background{height:360px}}
 @media (max-width:700px) {
   .editorial-group-list { grid-template-columns:minmax(0,1fr); }
   .roster-open { display:none; }
@@ -236,3 +236,59 @@ html { scrollbar-gutter:stable; }
 .date-field-error { position:absolute; left:0; top:calc(100% + 4px); color:#b23b37; font-size:12px; }
 .student-workspace { margin-bottom:var(--space-5); }
 .profile-empty-actions { margin-top:16px; }
+
+.chip-select { display:flex; flex-wrap:wrap; gap:8px; }
+.chip-select button { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border:1px solid var(--ui-line); border-radius:999px; background:#fff; color:#3a3f48; font-size:13px; font-weight:600; }
+.chip-select button.selected { border-color:#111; background:#111; color:#fff; }
+.document-list { display:grid; gap:8px; margin-top:14px; }
+.document-list-label { color:#5e5e5e; font-size:12px; font-weight:700; }
+.document-row { display:flex; align-items:center; gap:8px; }
+.document-row input { flex:1; min-width:0; }
+.document-row .document-tag { flex:0 0 170px; }
+.document-add { justify-self:start; }
+.document-add:disabled { opacity:.45; }
+@media (max-width:560px) { .document-row { flex-wrap:wrap; } .document-row .document-tag { flex:1 1 140px; } }
+
+.birthday-banner { position:relative; overflow:hidden; display:flex; align-items:center; gap:16px; margin:0 0 24px; padding:18px 20px; border-radius:20px; background:linear-gradient(120deg,#fff4e6 0%,#ffe9f2 50%,#eaf1ff 100%); box-shadow:0 10px 30px rgba(255,140,170,.18); }
+.birthday-banner > div { flex:1; min-width:0; z-index:1; }
+.birthday-banner strong { display:block; font-size:17px; }
+.birthday-banner p { margin:4px 0 0; color:#4b4f58; font-size:14px; }
+.birthday-banner p button { padding:0; border:0; background:none; color:#111; font:inherit; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.birthday-emoji { z-index:1; font-size:36px; line-height:1; animation:birthday-bounce 1.8s ease-in-out infinite; }
+.birthday-close { z-index:1; }
+.birthday-confetti { position:absolute; inset:0; pointer-events:none; }
+.birthday-confetti i { position:absolute; top:-12px; width:7px; height:12px; border-radius:2px; opacity:.85; animation:birthday-fall 3.6s linear infinite; }
+.birthday-confetti i:nth-child(4n+1) { background:#ff7aa8; } .birthday-confetti i:nth-child(4n+2) { background:#ffc24b; } .birthday-confetti i:nth-child(4n+3) { background:#6ea8ff; } .birthday-confetti i:nth-child(4n) { background:#7ed6a7; }
+.birthday-confetti i:nth-child(1){left:6%;animation-delay:0s}.birthday-confetti i:nth-child(2){left:13%;animation-delay:.9s}.birthday-confetti i:nth-child(3){left:21%;animation-delay:1.7s}.birthday-confetti i:nth-child(4){left:29%;animation-delay:.4s}.birthday-confetti i:nth-child(5){left:37%;animation-delay:2.3s}.birthday-confetti i:nth-child(6){left:45%;animation-delay:1.2s}.birthday-confetti i:nth-child(7){left:53%;animation-delay:2.8s}.birthday-confetti i:nth-child(8){left:61%;animation-delay:.2s}.birthday-confetti i:nth-child(9){left:69%;animation-delay:1.5s}.birthday-confetti i:nth-child(10){left:76%;animation-delay:3.1s}.birthday-confetti i:nth-child(11){left:83%;animation-delay:.7s}.birthday-confetti i:nth-child(12){left:89%;animation-delay:2s}.birthday-confetti i:nth-child(13){left:94%;animation-delay:1s}.birthday-confetti i:nth-child(14){left:98%;animation-delay:2.6s}
+@keyframes birthday-fall { from { transform:translate3d(0,0,0) rotate(0deg); } to { transform:translate3d(-12px,140px,0) rotate(320deg); } }
+@keyframes birthday-bounce { 0%,100% { transform:translateY(0) rotate(0deg); } 50% { transform:translateY(-4px) rotate(-6deg); } }
+@media (prefers-reduced-motion:reduce) { .birthday-confetti { display:none; } .birthday-emoji { animation:none; } }
+
+.user-avatar { display:grid; place-items:center; flex:none; border-radius:50%; object-fit:cover; background:#111; color:#fff; font-weight:700; }
+.my-account-photo-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.my-account-photo-actions .btn { min-height:36px; }
+
+.groups-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.groups-toolbar .ui-select-trigger { min-width:200px; }
+.group-curator { display:block; margin-top:4px; color:var(--ui-muted, #6b6b6b); font-size:13px; }
+.roster-sections { display:grid; gap:24px; }
+.roster-section h3 { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; margin:0 0 10px; font-size:16px; }
+.roster-section h3 span { color:var(--ui-muted, #6b6b6b); font-size:13px; font-weight:500; }
+.roster-section h3 small { flex-basis:100%; color:var(--ui-muted, #6b6b6b); font-size:12px; font-weight:500; }
+.roster-unassigned { margin-top:6px; padding:3px 10px; border:1px solid #e5c07b; border-radius:999px; background:#fff7e6; color:#8a5a00; font-size:12px; cursor:pointer; }
+.roster-archived { white-space:nowrap; }
+
+/* Student files: resume, portfolio and other documents stored on the server */
+.student-files-panel { display:grid; gap:12px; }
+.student-files-hint { margin:0; color:var(--ui-muted); font-size:13px; }
+.student-files-upload { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.student-files-upload .ui-select-trigger { min-width:150px; }
+.student-files-upload > input { flex:1; min-width:180px; height:40px; padding:0 12px; border:1px solid var(--ui-line); border-radius:var(--radius-control); background:var(--ui-surface); font:inherit; font-size:14px; }
+.student-files-upload small { flex-basis:100%; color:var(--ui-muted); font-size:12px; }
+.student-files-list { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.student-files-list li { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:var(--radius-control); background:var(--ui-bg, rgba(0,0,0,.03)); }
+.student-files-list li > svg { flex-shrink:0; color:var(--ui-muted); }
+.student-files-name { display:grid; flex:1; min-width:0; gap:2px; }
+.student-files-name a { overflow:hidden; color:var(--ui-text); font-size:14px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.student-files-name small { color:var(--ui-muted); font-size:12px; }
+.student-files-empty { margin:0; color:var(--ui-muted); font-size:14px; }

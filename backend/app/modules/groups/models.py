@@ -98,7 +98,12 @@ class Group(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
     curator: Mapped[User] = relationship(back_populates="curated_groups")
+
+    @property
+    def curator_name(self) -> str:
+        return self.curator.display_name or self.curator.login
+
     students: Mapped[list[Student]] = relationship(
         back_populates="group",
-        passive_deletes=True,
+        passive_deletes="all",  # never null out students: the database restricts the delete
     )

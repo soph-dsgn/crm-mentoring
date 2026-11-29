@@ -11,20 +11,24 @@ export interface Group {
   id: string; name: string; startsAt: string; endsAt: string; actualEndsAt: string;
   status: GroupStatus; statusBeforeArchive: Exclude<GroupStatus, 'archived'> | null;
   notes: string; createdAt: string; durationMonths?: number;
-  serverBacked?: boolean; curatorId?: string; updatedAt?: string; version?: number
+  serverBacked?: boolean; curatorId?: string; curatorName?: string; updatedAt?: string; version?: number
 }
+export type TaskPriority = '' | 'low' | 'medium' | 'high'
+export type Position = 'product_ux_ui' | 'graphic_designer' | 'project_manager'
+export interface StudentDocument { kind: 'portfolio' | 'resume'; url: string; tag: string }
 export interface Student {
   id: string; groupId: string; name: string; age: number | null; photo: string; avatarIndex: number;
+  birthDate?: string; positions?: Position[]; documents?: StudentDocument[];
   stage: Stage; stageKnown?: boolean; startsAt: string; level: string; desiredPosition: string; careerGoal: string;
   links: { figma: string; portfolio: string; resume: string; telegram: string; notion: string };
   background: string; experience: string; strengths: string; growthAreas: string;
   difficulties: string; expectations: string; personalNotes: string;
   pointA: string; pointB: string; notes: string; strategyUpdatedAt: string; createdAt: string;
-  serverBacked?: boolean; userId?: string | null; archivedAt?: string; updatedAt?: string; version?: number
+  serverBacked?: boolean; userId?: string | null; createdBy?: string | null; archivedAt?: string; updatedAt?: string; version?: number
 }
 export interface StrategyTask {
   id: string; studentId: string; title: string; description: string; stage: Stage; status: TaskStatus; owner: Owner;
-  dueAt: string; url: string; comments: string; order: number; blocker: boolean; createdAt: string; updatedAt: string;
+  dueAt: string; url: string; comments: string; order: number; blocker: boolean; priority?: TaskPriority; createdAt: string; updatedAt: string;
   reviewStatus: ReviewStatus; approvalStatus: ApprovalStatus | null; approvalType: string; approvalSentAt: string; approvalComment: string;
   history: { at: string; label: string }[]
   sectionId: string; studyStatus: StudyStatus; period: string; sourceFile?: string
@@ -37,7 +41,7 @@ export interface Meeting {
   notes?: string; archivedAt?: string; updatedAt?: string; version?: number; serverBacked?: boolean
 }
 export interface HomeworkItem {
-  taskId: string; title: string; description: string; url: string; materials?: string[]; dueAt: string
+  taskId: string; title: string; description: string; url: string; materials?: string[]; dueAt: string; priority?: TaskPriority
   id?: string; links?: Record<string,string>; period?: string
 }
 export interface HomeworkHistory { id:string; eventType:string; fromStatus:HomeworkStatus|null; toStatus:HomeworkStatus|null; createdAt:string }

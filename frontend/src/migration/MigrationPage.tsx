@@ -29,7 +29,7 @@ type LoadState = 'loading' | 'ready' | 'error'
 type FlowState = 'idle' | 'ready' | 'validating' | 'validated' | 'importing' | 'complete' | 'uncertain'
 
 const countLabels: Record<string, string> = {
-  groups: 'Группы', students: 'Ученицы', strategies: 'Стратегии', sections: 'Разделы',
+  groups: 'Группы', students: 'Ученики', strategies: 'Стратегии', sections: 'Разделы',
   tasks: 'Задачи', meetings: 'Встречи', homeworks: 'Домашние задания',
   homework_items: 'Снимки задач', approvals: 'Согласования с Аней',
 }
@@ -220,7 +220,7 @@ export default function MigrationPage({ currentUser, onCutover }: { currentUser:
       <div className="migration-step"><span>{report.valid?<CheckCircle size={20}/>:<WarningCircle size={20}/>}</span><div><h2 id="migration-preview-title">Результат проверки</h2><p>{report.valid?'Запись в базу ещё не выполнялась. Сверьте состав и подтвердите импорт':'Импорт заблокирован до устранения конфликтов'}</p></div></div>
       <div className="migration-checksum"><span>Контрольная сумма подтверждения</span><code>{report.checksum}</code></div>
       <div className="migration-counts">{Object.entries(report.counts).map(([key,value])=><div key={key}><span>{countLabels[key]??key}</span><strong>{value}</strong></div>)}</div>
-      <div className="migration-relationships"><h3>Связи, которые будут перенесены</h3><p>{report.counts.groups??0} групп → {report.counts.students??0} учениц → {report.counts.strategies??0} стратегий</p><p>{report.counts.sections??0} разделов → {report.counts.tasks??0} задач; {report.counts.homeworks??0} ДЗ → {report.counts.homework_items??0} неизменяемых снимков</p></div>
+      <div className="migration-relationships"><h3>Связи, которые будут перенесены</h3><p>{report.counts.groups??0} групп → {report.counts.students??0} учеников → {report.counts.strategies??0} стратегий</p><p>{report.counts.sections??0} разделов → {report.counts.tasks??0} задач; {report.counts.homeworks??0} ДЗ → {report.counts.homework_items??0} неизменяемых снимков</p></div>
       <div className="migration-reviewed-assignments"><h3>Назначения групп</h3>{groups.map(group=><div key={group.id}><span>{group.name}</span><strong>{curators.find(curator=>curator.id===assignments[group.id])?.login??'Не назначен'}</strong></div>)}</div>
       {conflicts.length>0&&<div className="migration-conflicts" role="alert"><h3>Конфликты и неподдерживаемые записи</h3><ul>{conflicts.map(conflict=><li key={`${conflict.code}:${conflict.entity}`}>{conflictLabel(conflict)}</li>)}</ul></div>}
       {report.warnings.length>0&&<div className="migration-warnings"><h3>Ограничения</h3><ul>{report.warnings.map((warning,index)=><li key={index}>{warningLabel(warning)}</li>)}</ul></div>}

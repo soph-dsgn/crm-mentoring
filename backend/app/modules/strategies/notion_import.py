@@ -97,6 +97,41 @@ class _Draft:
             current.examples.append(detail)
 
 
+BASE_STAGES = ("01 Введение", "02 Тренировки", "03 Портфолио", "04 Отклики")
+STAGE_KEYWORDS = (
+    ("01 Введение", ("ввод", "введ")),
+    ("02 Тренировки", ("трениров",)),
+    ("04 Отклики", ("отклик", "собес", "ваканс", "оффер", "поиск работ")),
+    ("03 Портфолио", ("портф", "кейс", "резюме", "часть")),
+)
+
+
+def suggest_stage(source_title: str, task_titles: Iterable[str] = ()) -> str:
+    """Suggest one of the four programme stages; the curator can change it in the preview.
+
+    Generic headings such as "Часть 3" say nothing by themselves, so their tasks decide:
+    the stage whose keywords appear in at least a third of task titles wins.
+    """
+    lowered = source_title.lower()
+    generic = re.fullmatch(r"(часть|этап|шаг)\s*\d+", lowered.strip()) is not None
+    if generic:
+        votes = {stage: 0 for stage, _ in STAGE_KEYWORDS}
+        for title in task_titles:
+            for stage, keywords in STAGE_KEYWORDS:
+                if stage != "03 Портфолио" and any(
+                    keyword in title.lower() for keyword in keywords
+                ):
+                    votes[stage] += 1
+        best = max(votes, key=lambda stage: votes[stage])
+        task_count = len(list(task_titles))
+        if votes[best] >= max(2, task_count / 3):
+            return best
+    for stage, keywords in STAGE_KEYWORDS:
+        if any(keyword in lowered for keyword in keywords):
+            return stage
+    return source_title[:255] or BASE_STAGES[0]
+
+
 def _invalid(code: str, message: str) -> ApiError:
     return ApiError(status.HTTP_422_UNPROCESSABLE_ENTITY, code, message)
 
@@ -204,20 +239,42 @@ def _inside(top: float, bboxes: list[tuple[float, float, float, float]]) -> bool
     return any(bbox[1] - 2 <= top <= bbox[3] + 2 for bbox in bboxes)
 
 
-def _headings(page: Any, table_boxes: list[tuple[float, float, float, float]], body_size: float):
-    lines: dict[int, list[dict[str, Any]]] = {}
-    for word in page.extract_words(extra_attrs=["fontname", "size"]):
-        if _is_bold(word) and not _inside(word["top"], table_boxes):
-            lines.setdefault(round(word["top"]), []).append(word)
-    # Headings start at the content margin; bold text inside table cells is indented.
-    margin = min(
+def _content_margin(pdf: Any, body_size: float) -> float:
+    """Left edge of body text across the document; a single page may hold only cell text."""
+    return min(
         (
             float(char["x0"])
+            for page in pdf.pages
             for char in page.chars
             if float(char.get("size") or 0) >= body_size * 0.85 and char.get("upright", True)
         ),
         default=0.0,
     )
+
+
+def _headings(
+    page: Any,
+    table_boxes: list[tuple[float, float, float, float]],
+    body_size: float,
+    margin: float,
+):
+    """Find section headings, the page title and "Точка А/Б" labels outside tables.
+
+    Older Notion exports use a bold font for headings; newer ones render them in the regular
+    face. A regular line therefore counts as a heading only when it is short, starts at the
+    content margin and a table begins right below it.
+    """
+    lines: dict[int, list[dict[str, Any]]] = {}
+    for word in page.extract_words(extra_attrs=["fontname", "size"]):
+        if not _inside(word["top"], table_boxes):
+            lines.setdefault(round(word["top"]), []).append(word)
+    # Headings start at the content margin; text inside table cells is indented.
+    table_tops = sorted(box[1] for box in table_boxes)
+    body_lines = [
+        top
+        for top, words in lines.items()
+        if max(float(word["size"]) for word in words) >= body_size * 0.85
+    ]
     result = []
     for top, words in sorted(lines.items()):
         words.sort(key=lambda item: item["x0"])
@@ -225,11 +282,23 @@ def _headings(page: Any, table_boxes: list[tuple[float, float, float, float]], b
             continue
         text = _clean(" ".join(word["text"] for word in words))
         size = max(float(word["size"]) for word in words)
+        if size < body_size * 0.85:
+            continue
         if not text or text.startswith("http") or text.endswith("/") or len(text) > 120:
             continue
         if text[0].isalpha() and text[0].islower():
             continue
-        result.append((float(top), text, size >= body_size * 1.8))
+        is_title = size >= body_size * 1.8 and any(character.isalpha() for character in text)
+        if size >= body_size * 1.8 and not is_title:
+            continue
+        bottom = max(float(word["bottom"]) for word in words)
+        table_follows = any(0 <= table_top - bottom <= body_size * 4.5 for table_top in table_tops)
+        # A heading printed as the last line of a page introduces the table on the next page.
+        table_follows = table_follows or not any(other > top for other in body_lines)
+        styled = is_title or any(_is_bold(word) for word in words)
+        if not styled and (len(text) > 60 or not table_follows):
+            continue
+        result.append((float(top), text, is_title))
     return result
 
 
@@ -460,13 +529,14 @@ def parse_notion_pdf(data: bytes) -> StrategyImportDraft:
                 raise _invalid("too_many_pages", "PDF document has too many pages")
             _repair_glyphs(pdf)
             body_size = _body_size(pdf)
+            margin = _content_margin(pdf, body_size)
             active_point: str | None = None
             for page_number, page in enumerate(pdf.pages, 1):
                 tables = page.find_tables()
                 boxes = [table.bbox for table in tables]
                 events: list[tuple[float, str, Any]] = [
                     (top, "heading", (text, is_title))
-                    for top, text, is_title in _headings(page, boxes, body_size)
+                    for top, text, is_title in _headings(page, boxes, body_size, margin)
                 ]
                 events.extend((table.bbox[1], "table", table) for table in tables)
                 events.sort(key=lambda event: event[0])
@@ -560,7 +630,8 @@ def parse_notion_pdf(data: bytes) -> StrategyImportDraft:
         ]
         sections.append(
             ImportedSection(
-                title=_limited(raw_section["title"], TITLE_LIMIT, draft, "title_truncated"),
+                title=suggest_stage(raw_section["title"], [task.title for task in tasks]),
+                source_title=_limited(raw_section["title"], TITLE_LIMIT, draft, "title_truncated"),
                 tasks=tasks,
             )
         )
@@ -599,18 +670,38 @@ def apply_strategy_import(
         strategy = create_strategy(database, actor, student, StrategyCreate())
     else:
         _lock_strategy_write(database, strategy, actor)
+        # Empty stage sections (created with the student) are filled; existing tasks never mix.
         if database.scalar(
-            select(StrategySection.id).where(StrategySection.strategy_id == strategy.id).limit(1)
+            select(StrategyTask.id).where(StrategyTask.strategy_id == strategy.id).limit(1)
         ):
-            raise _conflict("strategy_not_empty", "Strategy already has sections")
-    task_count = 0
-    for section_position, imported_section in enumerate(payload.sections):
-        section = StrategySection(
-            strategy_id=strategy.id, title=imported_section.title, position=section_position
+            raise _conflict("strategy_not_empty", "Strategy already has tasks")
+    existing = list(
+        database.scalars(
+            select(StrategySection)
+            .where(StrategySection.strategy_id == strategy.id)
+            .order_by(StrategySection.position)
         )
-        database.add(section)
-        database.flush()
-        for task_position, imported_task in enumerate(imported_section.tasks):
+    )
+    sections_by_title = {section.title.strip().casefold(): section for section in existing}
+    next_section_position = max((section.position for section in existing), default=-1) + 1
+    task_positions: dict[str, int] = {}
+    task_count = 0
+    for imported_section in payload.sections:
+        key = imported_section.title.strip().casefold()
+        section = sections_by_title.get(key)
+        if section is None:
+            section = StrategySection(
+                strategy_id=strategy.id,
+                title=imported_section.title,
+                position=next_section_position,
+            )
+            next_section_position += 1
+            database.add(section)
+            database.flush()
+            sections_by_title[key] = section
+        for imported_task in imported_section.tasks:
+            task_position = task_positions.get(section.id, 0)
+            task_positions[section.id] = task_position + 1
             primary = next(
                 (
                     item
@@ -651,6 +742,10 @@ def apply_strategy_import(
         "imported_at": now.isoformat(),
         "sections": len(payload.sections),
         "tasks": task_count,
+        "source_sections": [
+            {"source_title": section.source_title, "stage": section.title}
+            for section in payload.sections
+        ],
     }
     strategy.source_metadata = metadata
     profile_values: dict[str, Any] = {}

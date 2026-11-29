@@ -19,6 +19,8 @@ export function canWriteGroup(user: UserIdentity, group: Group): boolean {
 }
 
 export function canWriteStudent(user: UserIdentity, student: Student, groups: Group[]): boolean {
+  // A student without a group belongs to the curator who created it until it is placed.
+  if (!student.groupId) return user.role === 'admin' && user.is_active && !user.must_change_password && (user.is_owner || student.createdBy === user.id)
   const group = groups.find(item => item.id === student.groupId)
   return Boolean(group && canWriteGroup(user, group))
 }

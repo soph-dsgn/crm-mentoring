@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CaretDownIcon as ChevronDown, FileArrowUpIcon as FileArrowUp, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashIcon as Trash } from '@phosphor-icons/react'
 import Select from './Select'
 import TaskCard from './TaskCard'
 import { copyText } from './clipboard'
-import { APPROVAL_STATUS, homeworkDescription, homeworkText, REVIEW_STATUS, taskColumn } from './data'
+import { APPROVAL_STATUS, homeworkDescription, homeworkText, REVIEW_STATUS, STUDY_STATUS, taskColumn } from './data'
 import type { Homework, StrategySection, StrategyTask, Student, StudyStatus } from './types'
 import { DeleteConfirmDialog, Dialog, InputDialog, NoticeDialog } from './Dialogs'
 import { strategyErrorMessage, studyStatusOptions } from './strategies/strategyState'
+import { parseTaskLines } from './strategies/taskLines'
 
 type Props = {
   student: Student; groupName: string; sections: StrategySection[]; tasks: StrategyTask[]
@@ -15,13 +16,44 @@ type Props = {
   onAddSection: (title:string)=>void|Promise<void>; onRenameSection: (id:string,title:string)=>void|Promise<void>
   onDeleteSection: (id:string)=>void|Promise<void>; onMoveTask: (task:StrategyTask,delta:number)=>void
   onMoveSection?: (section:StrategySection,delta:number)=>void; onCreateStrategy?:()=>void; onImportStrategy?:()=>void
+  onRestoreTask?: (task:StrategyTask)=>void; onDeleteTask?: (task:StrategyTask)=>void
   onChangeSection: (id:string,sectionId:string)=>void
   onGenerate: (ids:string[],title:string,text:string)=>string|Promise<string>
   onUpdateHomework: (id:string,patch:Partial<Homework>)=>void|Promise<void>
+  /** Creates plain tasks from titles: the fast way to fill a strategy right in the CRM. */
+  onQuickAdd?: (sectionId:string,titles:string[])=>Promise<void>
+  /** Changing this value focuses the first section's quick-add field (new student, «Заполнить в CRM»). */
+  quickFillKey?: number
 }
 
-export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus,onAddTask,onAddSection,onRenameSection,onDeleteSection,onMoveTask,onMoveSection,onChangeSection,onGenerate,onUpdateHomework,canEdit=true,serverManaged=false,hasStrategy=true,onCreateStrategy,onImportStrategy}:Props) {
+function QuickAdd({sectionTitle,onAdd,focusKey}:{sectionTitle:string;onAdd:(titles:string[])=>Promise<void>;focusKey:number}) {
+  const [text,setText]=useState('')
+  const [pending,setPending]=useState(false)
+  const [error,setError]=useState('')
+  const field=useRef<HTMLTextAreaElement>(null)
+  useEffect(()=>{if(focusKey>0){field.current?.focus();field.current?.scrollIntoView({block:'center'})}},[focusKey])
+  const titles=parseTaskLines(text)
+  const submit=async()=>{
+    if(!titles.length||pending)return
+    setPending(true);setError('')
+    try{await onAdd(titles);setText('');requestAnimationFrame(()=>field.current?.focus())}
+    catch(failure){setError(strategyErrorMessage(failure))}
+    finally{setPending(false)}
+  }
+  return <form className="study-quick-add" onSubmit={event=>{event.preventDefault();void submit()}}>
+    <Plus size={16} weight="regular"/>
+    <textarea ref={field} rows={Math.min(8,Math.max(1,text.split('\n').length))} aria-label={`Новые задачи в разделе ${sectionTitle}`} placeholder="Новая задача — Enter. Можно вставить список, по задаче на строку" value={text} disabled={pending} onChange={event=>setText(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void submit()}}}/>
+    {titles.length>0&&<button className="btn secondary" type="submit" disabled={pending}>{pending?'Добавляем…':titles.length>1?`Добавить ${titles.length}`:'Добавить'}</button>}
+    {error&&<p role="alert">{error}</p>}
+  </form>
+}
+
+export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus,onAddTask,onAddSection,onRenameSection,onDeleteSection,onMoveTask,onMoveSection,onChangeSection,onGenerate,onUpdateHomework,canEdit=true,serverManaged=false,hasStrategy=true,onCreateStrategy,onImportStrategy,onRestoreTask,onDeleteTask,onQuickAdd,quickFillKey=0}:Props) {
+  const [focusRequest,setFocusRequest] = useState(quickFillKey)
+  useEffect(()=>{if(quickFillKey)setFocusRequest(quickFillKey)},[quickFillKey])
   const [collapsed,setCollapsed] = useState<string[]>([])
+  const [statusFilter,setStatusFilter] = useState<StudyStatus|'all'>('all')
+  const [archiveOpen,setArchiveOpen] = useState(false)
   const [selected,setSelected] = useState<string[]>([])
   const [newSection,setNewSection] = useState('')
   const [addingSection,setAddingSection] = useState(false)
@@ -36,12 +68,14 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
   const [copyError,setCopyError] = useState('')
   const [draftPending,setDraftPending] = useState(false)
   const draftPendingRef=useRef(false)
+  const archived = tasks.filter(task=>task.archivedAt).sort((a,b)=>(b.archivedAt||'').localeCompare(a.archivedAt||''))
+  const liveTasks = tasks.filter(task=>!task.archivedAt)
+  const statusCounts = Object.fromEntries((['not_started','in_progress','hold','done'] as StudyStatus[]).map(status=>[status,liveTasks.filter(task=>task.studyStatus===status).length])) as Record<StudyStatus,number>
   const ordered = [...sections].sort((a,b)=>a.order-b.order)
   const sectionOrder = new Map(ordered.map((section,index)=>[section.id,index]))
   const unsectioned = tasks.filter(task=>!sectionOrder.has(task.sectionId))
   const displaySections = unsectioned.length ? [...ordered,{id:'__unsorted',studentId:student.id,title:'Без раздела',order:999999,createdAt:''}] : ordered
   const sourceFile = tasks.find(task=>task.sourceFile)?.sourceFile
-  const firstName = student.name.trim().split(/\s+/)[0]
 
   const toggle = (id:string) => setSelected(ids=>ids.includes(id)?ids.filter(value=>value!==id):[...ids,id])
   const submitSection = async () => {
@@ -62,8 +96,8 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
   const generate = async () => {
     const chosen=tasks.filter(task=>selected.includes(task.id)).sort((a,b)=>(sectionOrder.get(a.sectionId)??999999)-(sectionOrder.get(b.sectionId)??999999)||a.order-b.order)
     if (!chosen.length||draftPendingRef.current) return
-    const items=chosen.map(task=>({taskId:task.id,title:task.title,description:homeworkDescription(task),url:task.url,materials:[...task.materials],dueAt:task.dueAt}))
-    const message=homeworkText(`${firstName}, твоё ДЗ:`,items,'')
+    const items=chosen.map(task=>({taskId:task.id,title:task.title,description:homeworkDescription(task),url:task.url,materials:[...task.materials],dueAt:task.dueAt,priority:task.priority??''}))
+    const message=homeworkText('✳️ Домашнее задание',items,'')
     draftPendingRef.current=true;setDraftPending(true);setCopyError('')
     try { const id=await onGenerate(chosen.map(task=>task.id),'Домашнее задание',message);if(id){setDraftId(id);setDraftText(message);setCopied(false)} }
     catch { setCopyError('Не удалось создать черновик. Обновите данные и повторите попытку') }
@@ -88,13 +122,20 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
       {selected.length>0&&<button className="btn dark" disabled={draftPending} onClick={()=>void generate()}>{draftPending?'Создаём черновик…':`Сформировать ДЗ · ${selected.length}`}</button>}
     </div>
     {sourceFile&&<p className="study-source">Исходный PDF хранится у оператора</p>}
+    {canEdit&&tasks.length===0&&ordered.length>0&&(onImportStrategy||onQuickAdd)&&<div className="study-start" role="group" aria-label="Как заполнить стратегию">
+      <div><strong>Стратегия пока пуста</strong><p>Выберите способ заполнения. Базовые этапы уже созданы</p></div>
+      <div className="study-start-actions">{onQuickAdd&&<button className="btn dark" onClick={()=>{setCollapsed([]);setFocusRequest(value=>value+1)}}><Pencil size={17}/> Заполнить в CRM</button>}{serverManaged&&onImportStrategy&&<button className="btn secondary" onClick={onImportStrategy}><FileArrowUp size={17}/> Импортировать из Notion</button>}</div>
+    </div>}
+    {liveTasks.length>0&&<div className="study-filters" role="group" aria-label="Фильтр по статусу задач">{(['all','not_started','in_progress','hold','done'] as const).map(status=><button key={status} type="button" aria-pressed={statusFilter===status} className={statusFilter===status?'selected':''} onClick={()=>setStatusFilter(status)}>{status==='all'?'Все':STUDY_STATUS[status]}<span>{status==='all'?liveTasks.length:statusCounts[status]}</span></button>)}</div>}
     {displaySections.length ? <div className="study-section-list">{displaySections.map(section=>{
-      const members=tasks.filter(task=>section.id==='__unsorted'?!sectionOrder.has(task.sectionId):task.sectionId===section.id).sort((a,b)=>a.order-b.order)
+      const allMembers=liveTasks.filter(task=>section.id==='__unsorted'?!sectionOrder.has(task.sectionId):task.sectionId===section.id).sort((a,b)=>a.order-b.order)
+      const members=statusFilter==='all'?allMembers:allMembers.filter(task=>task.studyStatus===statusFilter)
+      if(statusFilter!=='all'&&!members.length)return null
       const closed=collapsed.includes(section.id)
       return <section className="study-section" key={section.id}>
         <div className="study-section-head">
-          <button className="study-section-toggle" aria-expanded={!closed} onClick={()=>setCollapsed(ids=>ids.includes(section.id)?ids.filter(id=>id!==section.id):[...ids,section.id])}><ChevronDown size={18} className={closed?'closed':''}/><strong>{section.title}</strong><span>{members.filter(task=>taskColumn(task)==='done').length} / {members.length}</span></button>
-          {canEdit&&section.id!=='__unsorted'&&<div className="study-section-actions">{serverManaged&&onMoveSection&&<><button disabled={ordered[0]?.id===section.id} aria-label={`Переместить раздел выше: ${section.title}`} onClick={()=>onMoveSection(section,-1)}><ArrowUp size={15}/> Выше</button><button disabled={ordered[ordered.length-1]?.id===section.id} aria-label={`Переместить раздел ниже: ${section.title}`} onClick={()=>onMoveSection(section,1)}><ArrowDown size={15}/> Ниже</button></>}<button className="study-add-task" onClick={()=>onAddTask(section.id)}><Plus size={15} weight="regular"/> Добавить задачу</button><button onClick={()=>setRenameSection(section)}><Pencil size={15} weight="regular"/> Переименовать</button><button onClick={()=>members.length?setSectionNotice(true):setDeleteSection(section)}><Trash size={15} weight="regular"/> Удалить</button></div>}
+          <button className="study-section-toggle" aria-expanded={!closed} onClick={()=>setCollapsed(ids=>ids.includes(section.id)?ids.filter(id=>id!==section.id):[...ids,section.id])}><ChevronDown size={18} className={closed?'closed':''}/><strong>{section.title}</strong><span>{allMembers.filter(task=>taskColumn(task)==='done').length} / {allMembers.length}</span></button>
+          {canEdit&&section.id!=='__unsorted'&&<div className="study-section-actions">{serverManaged&&onMoveSection&&<><button disabled={ordered[0]?.id===section.id} aria-label={`Переместить раздел выше: ${section.title}`} onClick={()=>onMoveSection(section,-1)}><ArrowUp size={15}/> Выше</button><button disabled={ordered[ordered.length-1]?.id===section.id} aria-label={`Переместить раздел ниже: ${section.title}`} onClick={()=>onMoveSection(section,1)}><ArrowDown size={15}/> Ниже</button></>}<button className="study-add-task" onClick={()=>onAddTask(section.id)}><Plus size={15} weight="regular"/> Добавить задачу</button><button onClick={()=>setRenameSection(section)}><Pencil size={15} weight="regular"/> Переименовать</button><button onClick={()=>allMembers.length||tasks.some(task=>task.sectionId===section.id)?setSectionNotice(true):setDeleteSection(section)}><Trash size={15} weight="regular"/> Удалить</button></div>}
         </div>
         {!closed&&<div className="study-section-body">
           {members.map((task,index)=>{
@@ -102,14 +143,16 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
             const badge=<>{reviewing&&<small className="study-review">{REVIEW_STATUS[task.reviewStatus]}</small>}{task.approvalStatus==='revision'&&<small className="study-review">{APPROVAL_STATUS.revision}</small>}</>
             const actions=canEdit&&!task.archivedAt?<><div className="study-task-actions"><button disabled={index===0} aria-label={`Переместить выше: ${task.title}`} title="Выше" onClick={()=>onMoveTask(task,-1)}><ArrowUp size={15} weight="regular"/></button><button disabled={index===members.length-1} aria-label={`Переместить ниже: ${task.title}`} title="Ниже" onClick={()=>onMoveTask(task,1)}><ArrowDown size={15} weight="regular"/></button></div>{ordered.length>1&&<Select disabled={task.reviewStatus==='pending'||task.reviewStatus==='revision'} className="study-move" aria-label={`Раздел задачи: ${task.title}`} value={sectionOrder.has(task.sectionId)?task.sectionId:''} onChange={event=>onChangeSection(task.id,event.target.value)}>{ordered.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</Select>}</>:undefined
             const taskBadge=<>{task.archivedAt&&<small className="study-review">В архиве</small>}{badge}</>
-            return <div key={task.id}><TaskCard task={task} selected={selected.includes(task.id)} onSelect={canEdit&&!task.archivedAt?()=>toggle(task.id):undefined} onOpen={()=>onOpenTask(task.id)} onStatus={status=>onStatus(task.id,status)} statusDisabled={!canEdit||Boolean(task.archivedAt)||reviewing} statusTitle={task.archivedAt?'Сначала восстановите задачу':reviewing?'Статус изменится после проверки домашнего задания':undefined} statusOptions={task.serverBacked?studyStatusOptions(task.studyStatus):undefined} badge={taskBadge} actions={actions}/></div>
+            return <div key={task.id}><TaskCard task={task} selected={selected.includes(task.id)} onSelect={canEdit&&!task.archivedAt&&task.studyStatus!=='done'?()=>toggle(task.id):undefined} onOpen={()=>onOpenTask(task.id)} onStatus={status=>onStatus(task.id,status)} statusDisabled={!canEdit||Boolean(task.archivedAt)||reviewing} statusTitle={task.archivedAt?'Сначала восстановите задачу':reviewing?'Статус изменится после проверки домашнего задания':undefined} selectionSlot={canEdit} statusOptions={task.serverBacked?studyStatusOptions(task.studyStatus):undefined} badge={taskBadge} actions={actions}/></div>
           })}
+          {canEdit&&onQuickAdd&&section.id!=='__unsorted'&&statusFilter==='all'&&<QuickAdd sectionTitle={section.title} focusKey={section.id===ordered[0]?.id?focusRequest:0} onAdd={titles=>onQuickAdd(section.id,titles)}/>}
         </div>}
       </section>
     })}</div> : <div className="profile-empty"><strong>Стратегия пока пуста</strong><p>{canEdit?'Импортируйте стратегию из Notion или добавьте первый раздел вручную':'Куратор ещё не заполнил стратегию'}</p>{canEdit&&serverManaged&&onImportStrategy&&<button className="btn dark" onClick={onImportStrategy}><FileArrowUp size={17}/> Импортировать из Notion</button>}</div>}
+    {archived.length>0&&<section className="study-archive"><button className="study-section-toggle" aria-expanded={archiveOpen} onClick={()=>setArchiveOpen(value=>!value)}><ChevronDown size={18} className={archiveOpen?'':'closed'}/><strong>Архив задач</strong><span>{archived.length}</span></button>{archiveOpen&&<div className="study-archive-body"><p className="study-archive-hint">Задачи в архиве не видны в стратегии. Удалить навсегда можно только отсюда</p>{archived.map(task=><div className="study-archive-row" key={task.id}><button className="study-archive-title" onClick={()=>onOpenTask(task.id)}><strong>{task.title}</strong><small>{sections.find(item=>item.id===task.sectionId)?.title||'Без раздела'} · {STUDY_STATUS[task.studyStatus]}</small></button>{canEdit&&<div className="study-archive-actions">{onRestoreTask&&<button className="btn secondary" onClick={()=>onRestoreTask(task)}>Восстановить</button>}{onDeleteTask&&<button className="btn danger" onClick={()=>onDeleteTask(task)}><Trash size={15}/> Удалить навсегда</button>}</div>}</div>)}</div>}</section>}
     {canEdit&&<form className="study-new-section" onSubmit={event=>{event.preventDefault();void submitSection()}}><input aria-label="Название нового раздела" placeholder="Название нового раздела" disabled={addingSection} maxLength={255} value={newSection} onChange={event=>setNewSection(event.target.value)}/><button className="btn secondary" type="submit" disabled={addingSection||!newSection.trim()}><Plus size={16} weight="regular"/> Добавить раздел</button></form>}
     {sectionError&&<p role="alert">{sectionError}</p>}
-    <Dialog open={Boolean(draftId)} title="Домашнее задание" onClose={()=>{if(!draftPending)setDraftId('')}} dismissible={!draftPending} wide><div className="form"><p>Черновик сохранён в истории ученицы. Отредактируйте сообщение и скопируйте его для Telegram</p><textarea className="homework-preview-text" readOnly={copied||draftPending} rows={Math.min(20,Math.max(9,selected.length*4))} value={draftText} onChange={event=>{setDraftText(event.target.value);if(!serverManaged)void onUpdateHomework(draftId,{text:event.target.value})}}/>{copied&&<p>Текст сохранён и скопирован. Выдайте ДЗ в профиле ученицы</p>}{copyError&&<p role="alert">{copyError}</p>}<div className="dialog-actions"><button className="btn secondary" disabled={draftPending} onClick={()=>setDraftId('')}>Закрыть</button><button className="btn dark" disabled={draftPending||copied} onClick={()=>void copy()}>{draftPending?'Сохраняем…':copied?'Скопировано':'Скопировать текст'}</button></div></div></Dialog>
+    <Dialog open={Boolean(draftId)} title="Домашнее задание" onClose={()=>{if(!draftPending)setDraftId('')}} dismissible={!draftPending} wide><div className="form"><p>Черновик сохранён в истории ученика. Отредактируйте сообщение и скопируйте его для Telegram</p><textarea className="homework-preview-text" readOnly={copied||draftPending} rows={Math.min(20,Math.max(9,selected.length*4))} value={draftText} onChange={event=>{setDraftText(event.target.value);if(!serverManaged)void onUpdateHomework(draftId,{text:event.target.value})}}/>{copied&&<p>Текст сохранён и скопирован. Выдайте ДЗ в профиле ученика</p>}{copyError&&<p role="alert">{copyError}</p>}<div className="dialog-actions"><button className="btn secondary" disabled={draftPending} onClick={()=>setDraftId('')}>Закрыть</button><button className="btn dark" disabled={draftPending||copied} onClick={()=>void copy()}>{draftPending?'Сохраняем…':copied?'Скопировано':'Скопировать текст'}</button></div></div></Dialog>
     <InputDialog open={Boolean(renameSection)} title="Переименовать раздел" label="Название раздела" initialValue={renameSection?.title||''} onConfirm={title=>renameSection ? onRenameSection(renameSection.id,title) : undefined} onClose={()=>setRenameSection(null)}/>
     <DeleteConfirmDialog open={Boolean(deleteSection)} title="Удалить раздел?" description={`Раздел «${deleteSection?.title||''}» будет удалён`} confirmLabel="Удалить раздел" getErrorMessage={strategyErrorMessage} onConfirm={()=>deleteSection ? onDeleteSection(deleteSection.id) : undefined} onClose={()=>setDeleteSection(null)}/>
     <NoticeDialog open={sectionNotice} title="Раздел пока нельзя удалить" description="Сначала переместите задачи в другой раздел" onClose={()=>setSectionNotice(false)}/>

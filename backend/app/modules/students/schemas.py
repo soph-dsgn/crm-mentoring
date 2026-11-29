@@ -1,9 +1,18 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from app.modules.students.models import StudentStage
 
@@ -17,9 +26,31 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Position = Literal["product_ux_ui", "graphic_designer", "project_manager"]
+
+
+class StudentDocument(StrictModel):
+    kind: Literal["portfolio", "resume"]
+    url: HttpUrl
+    tag: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
+
+    @field_serializer("url")
+    def serialize_url(self, value: HttpUrl) -> str:
+        return str(value)
+
+
+def _unique_positions(value: list[str] | None) -> list[str] | None:
+    if value is not None and len(set(value)) != len(value):
+        raise ValueError("Positions must be unique")
+    return value
+
+
 class StudentFields(StrictModel):
     name: Name
     age: int | None = Field(default=None, ge=0, le=150)
+    birth_date: date | None = None
+    positions: list[Position] = Field(default_factory=list, max_length=3)
+    documents: list[StudentDocument] = Field(default_factory=list, max_length=20)
     photo: Photo = ""
     avatar_index: int = Field(default=-1, ge=-1, le=10_000)
     stage: StudentStage = StudentStage.START
@@ -40,6 +71,8 @@ class StudentFields(StrictModel):
     point_b: LongText = ""
     notes: LongText = ""
 
+    _positions = field_validator("positions")(_unique_positions)
+
 
 class StudentCreate(StudentFields):
     pass
@@ -49,6 +82,9 @@ class StudentUpdate(StrictModel):
     expected_version: int = Field(ge=1)
     name: Name | None = None
     age: int | None = Field(default=None, ge=0, le=150)
+    birth_date: date | None = None
+    positions: list[Position] | None = Field(default=None, max_length=3)
+    documents: list[StudentDocument] | None = Field(default=None, max_length=20)
     photo: Photo | None = None
     avatar_index: int | None = Field(default=None, ge=-1, le=10_000)
     stage: StudentStage | None = None
@@ -69,6 +105,8 @@ class StudentUpdate(StrictModel):
     point_b: LongText | None = None
     notes: LongText | None = None
 
+    _positions = field_validator("positions")(_unique_positions)
+
     @model_validator(mode="after")
     def validate_mutation(self) -> StudentUpdate:
         non_nullable = {
@@ -80,6 +118,8 @@ class StudentUpdate(StrictModel):
             "desired_position",
             "career_goal",
             "links",
+            "positions",
+            "documents",
             "background",
             "experience",
             "strengths",
@@ -110,9 +150,10 @@ class StudentSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    group_id: str
+    group_id: str | None
     name: str
     stage: StudentStage
+    birth_date: date | None = None
     archived_at: datetime | None
     updated_at: datetime
     version: int
@@ -120,7 +161,10 @@ class StudentSummary(BaseModel):
 
 class StudentRead(StudentSummary):
     user_id: str | None
+    created_by_user_id: str | None = None
     age: int | None
+    positions: list[str]
+    documents: list[dict[str, str]]
     photo: str
     avatar_index: int
     stage_known: bool | None

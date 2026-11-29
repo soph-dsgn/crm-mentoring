@@ -4,6 +4,7 @@ export type CurrentUser = {
   id: string
   login: string
   display_name?: string
+  photo?: string
   role: UserRole
   is_owner: boolean
   must_change_password: boolean
@@ -33,7 +34,7 @@ export type SafeUser = CurrentUser & {
   deactivated_at: string | null
 }
 
-export type CuratorSummary = Pick<CurrentUser, 'id' | 'login' | 'display_name' | 'role' | 'is_owner' | 'is_active'>
+export type CuratorSummary = Pick<CurrentUser, 'id' | 'login' | 'display_name' | 'photo' | 'role' | 'is_owner' | 'is_active'>
 
 export type TemporaryCredentialResponse = {
   user: SafeUser
@@ -43,6 +44,7 @@ export type TemporaryCredentialResponse = {
 export type GroupSummary = {
   id: string
   curator_id: string
+  curator_name?: string
   name: string
   starts_at: string
   ends_at: string | null
@@ -88,9 +90,10 @@ export type GroupUpdateRequest = Partial<GroupCreateRequest> & { expected_versio
 
 export type StudentSummary = {
   id: string
-  group_id: string
+  group_id: string | null
   name: string
   stage: 'start' | 'portfolio' | 'search'
+  birth_date?: string | null
   archived_at: string | null
   updated_at: string
   version: number
@@ -98,6 +101,9 @@ export type StudentSummary = {
 
 export type StudentRead = StudentSummary & {
   user_id?: string | null
+  created_by_user_id?: string | null
+  positions?: string[]
+  documents?: { kind: 'portfolio' | 'resume'; url: string; tag: string }[]
   age: number | null
   photo: string
   avatar_index: number
@@ -129,6 +135,9 @@ export type StudentListResponse = {
 }
 
 export type StudentWriteFields = {
+  birth_date?: string | null
+  positions?: string[]
+  documents?: { kind: 'portfolio' | 'resume'; url: string; tag: string }[]
   name: string
   age?: number | null
   photo?: string
@@ -197,6 +206,7 @@ export type StrategyTaskRead = {
   materials: string[]
   links: Record<string, string>
   blocker: boolean
+  priority?: '' | 'low' | 'medium' | 'high'
   period_text: string
   due_at: string | null
   position: number
@@ -215,6 +225,7 @@ export type StrategyTaskWrite = {
   materials?: string[]
   links?: Record<string, string>
   blocker?: boolean
+  priority?: '' | 'low' | 'medium' | 'high'
   period_text?: string
   due_at?: string | null
   position: number
@@ -403,7 +414,7 @@ export type StrategyImportTask = {
   study_status: StrategyTaskRead['study_status']
 }
 
-export type StrategyImportSection = { title: string; tasks: StrategyImportTask[] }
+export type StrategyImportSection = { title: string; source_title?: string; tasks: StrategyImportTask[] }
 export type StrategyImportProfile = { point_a?: string | null; point_b?: string | null; telegram?: string | null }
 export type StrategyImportWarning = { code: string; count: number; examples: string[] }
 

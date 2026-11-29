@@ -4,6 +4,9 @@ export const STAGES: { id: Stage; label: string; number: string }[] = [
   { id: 'start', label: 'Начало', number: '01' }, { id: 'portfolio', label: 'Портфолио', number: '02' }, { id: 'search', label: 'Отклики', number: '03' },
 ]
 export const STATUS = { backlog: 'Бэклог', progress: 'В работе', done: 'Готово' } as const
+export const TASK_PRIORITY = { '': 'Без приоритета', low: 'Минимальный', medium: 'Средний', high: '🔥 Высокий' } as const
+export const POSITIONS = { product_ux_ui: 'Product & UX/UI', graphic_designer: 'Graphic designer', project_manager: 'Project Manager' } as const
+export const positionsLabel = (student: { positions?: (keyof typeof POSITIONS)[]; desiredPosition?: string }) => student.positions?.length ? student.positions.map(item => POSITIONS[item]).join(' · ') : student.desiredPosition || ''
 export const STUDY_STATUS = { not_started: 'Не начато', in_progress: 'В процессе', hold: 'На паузе', done: 'Выполнено' } as const
 export const REVIEW_STATUS = { none: 'Не отправлена', pending: 'На проверке', revision: 'На доработке', accepted: 'Принята' } as const
 export const APPROVAL_STATUS = { to_send: 'Не передано', sent: 'Ждёт Аню', reviewing: 'Аня проверяет', revision: 'Нужны правки', approved: 'Согласовано' } as const
@@ -58,9 +61,21 @@ export const emptyData = (): AppData => ({ version: 3, groups: [], students: [],
 export const homeworkDescription = (task: StrategyTask) => {
   const description = task.description.trim()
   if (description && !/^Ссылка:\s*https?:\/\//i.test(description)) return description
-  return task.comments.match(/(?:^|\n)(?:ДЗ|Для ученицы):\s*([^\n]+)/i)?.[1]?.trim() || ''
+  return task.comments.match(/(?:^|\n)(?:ДЗ|Для ученицы|Для ученика):\s*([^\n]+)/i)?.[1]?.trim() || ''
 }
-export const homeworkText = (title: string, items: Homework['items'], dueAt: string) => [title, '', ...items.flatMap((item, i) => [`${i + 1}. ${item.title}${item.description ? ` — ${item.description}` : ''}`, ...([...(item.materials||[]),item.url].filter((value,index,list)=>/^https?:\/\//i.test(value||'')&&list.indexOf(value)===index)), ...(item.dueAt ? [`Срок: ${dateLabel(item.dueAt)}`] : []), '']), ...(dueAt ? [`Общий дедлайн: ${dateLabel(dueAt)}`] : [])].join('\n').trim()
+// Homework is sent to Telegram as a Markdown table: number, task with its topic in bold, priority.
+const markdownCell = (value: string) => value.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim()
+export const HOMEWORK_PRIORITY = { '': '—', low: 'Минимальный', medium: 'Средний', high: '🔥 Высокий' } as const
+export const homeworkText = (title: string, items: Homework['items'], dueAt: string) => {
+  const rows = items.map((item, index) => {
+    // Links to the curator's private Notion pages are useless to the student and are left out.
+    const links = [...(item.materials || []), item.url].filter((value, position, list) => /^https?:\/\//i.test(value || '') && !/^https?:\/\/([a-z0-9-]+\.)?notion\.(so|com|site)\//i.test(value || '') && list.indexOf(value) === position)
+    const details = [item.description, ...links].filter(Boolean).join(' ')
+    const task = `**${markdownCell(item.title)}${details ? ':**' : '**'}${details ? ` ${markdownCell(details)}` : ''}${item.dueAt ? ` (срок ${dateLabel(item.dueAt)})` : ''}`
+    return `| ${index + 1} | ${task} | ${HOMEWORK_PRIORITY[item.priority ?? '']} |`
+  })
+  return [title, '', '| № | Задача | Приоритет |', '|---|---|---|', ...rows, ...(dueAt ? ['', `Общий дедлайн: ${dateLabel(dueAt)}`] : [])].join('\n').trim()
+}
 
 export function applyHomeworkPatch(data: AppData, id: string, patch: Partial<Homework>, now = new Date().toISOString()): AppData {
   const current = data.homeworks.find(h => h.id === id)

@@ -3,8 +3,8 @@ import DateField from './DateField'
 import Select from './Select'
 import TaskStatusSelect from './TaskStatusSelect'
 import { Field } from './Forms'
-import { STAGES } from './data'
-import type { Stage, StrategySection, StrategyTask } from './types'
+import { STAGES, TASK_PRIORITY } from './data'
+import type { Stage, StrategySection, StrategyTask, TaskPriority } from './types'
 import { ConfirmDialog } from './Dialogs'
 
 type Props = {
@@ -31,6 +31,7 @@ export default function TaskForm({draft,setDraft,sections,existing,onSave,onCanc
     {!serverManaged&&<div className="form-grid"><Field label="Статус"><TaskStatusSelect value={draft.studyStatus} ariaLabel="Статус задачи" onChange={studyStatus=>update({studyStatus,status:studyStatus==='done'?'done':studyStatus==='not_started'?'backlog':'progress'})}/></Field><Field label="Раздел стратегии"><Select value={draft.sectionId} onChange={event=>update({sectionId:event.target.value})}><option value="">Без раздела</option>{[...sections].sort((a,b)=>a.order-b.order).map(section=><option key={section.id} value={section.id}>{section.title}</option>)}</Select></Field></div>}
     {!serverManaged&&<details className="form-more"><summary>Этап и ответственные</summary><div className="form-grid"><Field label="Этап обучения"><Select value={draft.stage} onChange={event=>update({stage:event.target.value as Stage})}>{STAGES.map(stage=><option key={stage.id} value={stage.id}>{stage.number}. {stage.label}</option>)}</Select></Field><Field label="Ответственная"><Select value={draft.owner} onChange={event=>update({owner:event.target.value as StrategyTask['owner']})}><option>Не назначен</option><option>Софья</option><option>Аня</option></Select></Field></div><label className="check-row"><input type="checkbox" checked={draft.approvalStatus!==null} onChange={event=>{if(!event.target.checked&&draft.approvalStatus&&draft.approvalStatus!=='to_send'){setConfirmRecall(true);return}update({approvalStatus:event.target.checked?'to_send':null})}}/> Требуется согласование Ани</label><label className="check-row"><input type="checkbox" checked={draft.blocker} onChange={event=>update({blocker:event.target.checked})}/> Блокирует дальнейшую работу</label></details>}
     {serverManaged&&<div className="form-grid">
+      <Field label="Приоритет"><Select disabled={pending||locked} value={draft.priority??''} onChange={event=>update({priority:event.target.value as TaskPriority})}>{(Object.keys(TASK_PRIORITY) as TaskPriority[]).map(value=><option key={value||'none'} value={value}>{TASK_PRIORITY[value]}</option>)}</Select></Field>
       <Field label="Срок выполнения"><DateField disabled={pending||locked} value={draft.dueAt} onChange={value=>update({dueAt:value ? `${value}T00:00:00Z` : ''})}/></Field>
       <label className="check-row"><input type="checkbox" disabled={pending||locked} checked={draft.blocker} onChange={event=>update({blocker:event.target.checked})}/> Блокирует дальнейшую работу</label>
     </div>}

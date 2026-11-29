@@ -19,14 +19,15 @@ import {
   canManageAccounts,
   temporaryCredentialReducer,
   type TemporaryCredential,
-  userInitial,
   userLabel,
 } from './accountState'
+import UserAvatar from './UserAvatar'
 
 type LoadState = 'loading' | 'ready' | 'error'
 
 const toSummary = (user: SafeUser): CuratorSummary => ({
   display_name: user.display_name,
+  photo: user.photo,
   id: user.id,
   login: user.login,
   role: user.role,
@@ -252,12 +253,12 @@ function OwnerAccountAdministration({ currentUser, onRefreshUser }: { currentUse
     {listState==='error'&&<div className="account-state account-state-error" role="alert"><strong>Не удалось загрузить аккаунты</strong><p>{listError}</p><button className="btn secondary" onClick={() => void loadCurators()}><ArrowClockwise size={16}/> Повторить</button></div>}
     {listState==='ready'&&!curators.length&&<div className="profile-empty"><UsersThree size={30}/><strong>Аккаунтов кураторов пока нет</strong><p>Создайте первый аккаунт, чтобы назначить ответственного за группы</p></div>}
     {listState==='ready'&&curators.length>0&&<div className="account-layout">
-      <aside className="account-list" aria-label="Кураторы">{curators.map(curator=><button key={curator.id} className={selectedId===curator.id?'selected':''} aria-current={selectedId===curator.id?'true':undefined} onClick={() => setSelectedId(curator.id)}><span className="account-avatar">{userInitial(curator)}</span><span><strong>{userLabel(curator)}</strong><small>{curator.display_name?`${curator.login} · `:''}{curator.is_owner?'Владелец':curator.is_active?'Куратор':'Доступ закрыт'}</small></span>{curator.is_owner&&<Crown size={15}/>}<i className={`account-status ${curator.is_active?'active':'inactive'}`} aria-label={curator.is_active?'Активен':'Неактивен'}/></button>)}</aside>
+      <aside className="account-list" aria-label="Кураторы">{curators.map(curator=><button key={curator.id} className={selectedId===curator.id?'selected':''} aria-current={selectedId===curator.id?'true':undefined} onClick={() => setSelectedId(curator.id)}><UserAvatar user={curator} size={36}/><span><strong>{userLabel(curator)}</strong><small>{curator.display_name?`${curator.login} · `:''}{curator.is_owner?'Владелец':curator.is_active?'Куратор':'Доступ закрыт'}</small></span>{curator.is_owner&&<Crown size={15}/>}<i className={`account-status ${curator.is_active?'active':'inactive'}`} aria-label={curator.is_active?'Активен':'Неактивен'}/></button>)}</aside>
       <section className="account-detail" aria-live="polite">
         {detailState==='loading'&&<div className="account-state" role="status"><span className="account-spinner"/>Загружаем данные…</div>}
         {detailState==='error'&&<div className="account-state account-state-error" role="alert"><strong>Не удалось открыть аккаунт</strong><p>{detailError}</p><button className="btn secondary" onClick={refreshDetail}><ArrowClockwise size={16}/> Повторить</button></div>}
         {detailState==='ready'&&detail&&<>
-          <div className="account-detail-head"><div><span className="account-detail-avatar">{userInitial(detail)}</span><div><div className="account-detail-badges"><span className={`pill ${detail.is_active?'':'account-inactive'}`}>{detail.is_active?'Активен':'Неактивен'}</span>{detail.is_owner&&<span className="pill owner">Владелец</span>}{detail.must_change_password&&<span className="pill light">Ожидает смены пароля</span>}</div><h2>{userLabel(detail)}</h2><p>Логин {detail.login} · создан {formatDate(detail.created_at)}{detail.deactivated_at?` · доступ закрыт ${formatDate(detail.deactivated_at)}`:''}</p></div></div>
+          <div className="account-detail-head"><div><UserAvatar user={detail} size={56}/><div><div className="account-detail-badges"><span className={`pill ${detail.is_active?'':'account-inactive'}`}>{detail.is_active?'Активен':'Неактивен'}</span>{detail.is_owner&&<span className="pill owner">Владелец</span>}{detail.must_change_password&&<span className="pill light">Ожидает смены пароля</span>}</div><h2>{userLabel(detail)}</h2><p>Логин {detail.login} · создан {formatDate(detail.created_at)}{detail.deactivated_at?` · доступ закрыт ${formatDate(detail.deactivated_at)}`:''}</p></div></div>
             {detail.is_active&&detail.id!==currentUser.id&&<div className="account-detail-actions"><button className="btn secondary" onClick={() => setConfirmAction('reset')}>Новый временный пароль</button>{groups.length===0?<button className="btn danger" onClick={() => setConfirmAction('deactivate')}>Деактивировать</button>:<button className="btn secondary" onClick={() => setOffboardOpen(true)}><ArrowsLeftRight size={16}/> Передать группы и отключить</button>}{!detail.is_owner&&<button className="btn dark" onClick={() => setConfirmAction('transfer')}><Crown size={16}/> Передать права владельца</button>}</div>}
           </div>
           <form className="account-name-form" onSubmit={event => { event.preventDefault(); void saveName() }}><label className="field"><span>Имя</span><input maxLength={120} value={nameDraft} onChange={event => setNameDraft(event.target.value)} placeholder="Имя или имя и фамилия"/></label><button className="btn secondary" disabled={namePending||nameDraft.trim()===(detail.display_name??'')}>{namePending?'Сохраняем…':'Сохранить имя'}</button>{nameError&&<p className="dialog-error" role="alert">{nameError}</p>}</form>

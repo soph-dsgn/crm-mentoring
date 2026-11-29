@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
@@ -10,6 +10,7 @@ from app.modules.strategies.models import ApprovalStatus, ReviewStatus, StudySta
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 LongText = Annotated[str, StringConstraints(max_length=20_000)]
 ShortText = Annotated[str, StringConstraints(max_length=255)]
+Priority = Literal["", "low", "medium", "high"]
 
 
 class StrictModel(BaseModel):
@@ -69,6 +70,7 @@ class TaskCreate(StrictModel):
     materials: list[ShortText] = Field(default_factory=list, max_length=100)
     links: dict[ShortText, HttpUrl] = Field(default_factory=dict, max_length=50)
     blocker: bool = False
+    priority: Priority = ""
     period_text: ShortText = ""
     due_at: datetime | None = None
     position: int = Field(ge=0, le=10_000)
@@ -81,12 +83,21 @@ class TaskUpdate(StrictModel):
     materials: list[ShortText] | None = Field(default=None, max_length=100)
     links: dict[ShortText, HttpUrl] | None = Field(default=None, max_length=50)
     blocker: bool | None = None
+    priority: Priority | None = None
     period_text: ShortText | None = None
     due_at: datetime | None = None
 
     @model_validator(mode="after")
     def validate_mutation(self) -> TaskUpdate:
-        non_nullable = {"title", "description", "materials", "links", "period_text", "blocker"}
+        non_nullable = {
+            "title",
+            "description",
+            "materials",
+            "links",
+            "period_text",
+            "blocker",
+            "priority",
+        }
         if any(getattr(self, field) is None for field in non_nullable & self.model_fields_set):
             raise ValueError("Non-nullable task fields cannot be null")
         if self.model_fields_set == {"expected_version"}:
@@ -118,6 +129,7 @@ class TaskRead(BaseModel):
     materials: list[str]
     links: dict[str, str]
     blocker: bool
+    priority: str
     period_text: str
     due_at: datetime | None
     position: int
@@ -197,6 +209,7 @@ class ImportedTask(StrictModel):
 
 class ImportedSection(StrictModel):
     title: Title
+    source_title: ShortText = ""
     tasks: list[ImportedTask] = Field(min_length=1, max_length=500)
 
 

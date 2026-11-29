@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.modules.users.models import UserRole
 
@@ -21,6 +21,28 @@ class DisplayNameUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName
+
+
+# Photos are stored inline as small, client-resized data URLs; remote URLs are not accepted.
+Photo = Annotated[
+    str,
+    StringConstraints(
+        max_length=300_000, pattern=r"^(|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$"
+    ),
+]
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayName | None = None
+    photo: Photo | None = None
+
+    @model_validator(mode="after")
+    def validate_change(self) -> ProfileUpdate:
+        if self.display_name is None and self.photo is None:
+            raise ValueError("At least one field must be changed")
+        return self
 
 
 class ReassignCuratorRequest(BaseModel):
@@ -41,6 +63,7 @@ class SafeUserResponse(BaseModel):
     id: str
     login: str
     display_name: str
+    photo: str = ""
     role: UserRole
     is_owner: bool
     is_active: bool
@@ -55,6 +78,7 @@ class CuratorPublicResponse(BaseModel):
     id: str
     login: str
     display_name: str
+    photo: str = ""
     role: UserRole
     is_owner: bool
     is_active: bool

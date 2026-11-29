@@ -96,8 +96,9 @@ try {
 
   const strategyTask={id:'task-done',studentId:'student-1',title:'Уже выполненная задача',description:'',stage:'start',status:'done',owner:'Не назначен',dueAt:'',url:'',comments:'',order:0,blocker:false,createdAt:'',updatedAt:'',reviewStatus:'accepted',approvalStatus:null,approvalType:'',approvalSentAt:'',approvalComment:'',history:[],sectionId:'section-1',studyStatus:'done',period:'',materials:[],serverBacked:true,strategyId:'strategy-1',version:2}
   const strategyMarkup=renderToStaticMarkup(React.createElement(StrategyPlan,{student:{id:'student-1',name:'Тестовая ученица',stage:'start',stageKnown:true},groupName:'Тестовая группа',sections:[{id:'section-1',studentId:'student-1',title:'Раздел',order:0,createdAt:'',serverBacked:true}],tasks:[strategyTask],onOpenTask:noop,onStatus:noop,onAddTask:noop,onAddSection:noop,onRenameSection:noop,onDeleteSection:noop,onMoveTask:noop,onMoveSection:noop,onChangeSection:noop,onGenerate:async()=>'',onUpdateHomework:noop,serverManaged:true,hasStrategy:true,canEdit:true}))
-  assert.ok(strategyMarkup.includes('Выбрать для ДЗ'))
-  assert.equal(load(strategyMarkup)('input[type="checkbox"]').length,1)
+  // A completed task is not offered for a new homework.
+  assert.ok(!strategyMarkup.includes('Выбрать для ДЗ'))
+  assert.equal(load(strategyMarkup)('input[type="checkbox"]').length,0)
   console.log('Meetings/homeworks integration verification passed')
 } finally {
   await server.close()

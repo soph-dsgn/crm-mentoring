@@ -18,6 +18,7 @@ export function groupFromApi(group: GroupSummary | GroupRead): Group {
     durationMonths: detail.duration_months == null ? undefined : Number(detail.duration_months),
     serverBacked: true,
     curatorId: group.curator_id,
+    curatorName: group.curator_name ?? '',
     updatedAt: group.updated_at,
     version: group.version,
   }
@@ -29,9 +30,14 @@ export function studentFromApi(student: StudentSummary | StudentRead): Student {
   for (const key of Object.keys(links) as (keyof typeof links)[]) links[key] = detail.links?.[key] ?? ''
   return {
     id: student.id,
-    groupId: student.group_id,
+    // '' marks a student who has not been placed into a group yet.
+    groupId: student.group_id ?? '',
     name: student.name,
     age: detail.age ?? null,
+    birthDate: student.birth_date ?? '',
+    positions: (detail.positions ?? []) as Student['positions'],
+    // Older profiles kept one portfolio and one resume in links; show them as documents.
+    documents: detail.documents?.length ? detail.documents : (['portfolio', 'resume'] as const).filter(kind => detail.links?.[kind]).map(kind => ({ kind, url: detail.links?.[kind] ?? '', tag: '' })),
     photo: detail.photo ?? '',
     avatarIndex: detail.avatar_index ?? -1,
     stage: student.stage,
@@ -55,6 +61,7 @@ export function studentFromApi(student: StudentSummary | StudentRead): Student {
     createdAt: detail.created_at ?? student.updated_at,
     serverBacked: true,
     userId: detail.user_id ?? null,
+    createdBy: detail.created_by_user_id ?? null,
     archivedAt: student.archived_at ?? '',
     updatedAt: student.updated_at,
     version: student.version,
@@ -78,9 +85,11 @@ export function groupUpdateToApi(group: Group): GroupUpdateRequest {
 }
 
 export function studentCreateToApi(student: Student): StudentCreateRequest {
-  const links = Object.fromEntries(Object.entries(student.links).filter(([, value]) => value.trim()))
+  const links = Object.fromEntries(Object.entries(student.links).filter(([key, value]) => value.trim() && key !== 'portfolio' && key !== 'resume'))
   return {
-    name: student.name.trim(), age: student.age, photo: student.photo, avatar_index: student.avatarIndex,
+    name: student.name.trim(), age: student.age, birth_date: student.birthDate || null,
+    positions: student.positions ?? [],
+    documents: (student.documents ?? []).filter(item => item.url.trim()).map(item => ({ kind: item.kind, url: item.url.trim(), tag: item.tag.trim() })), photo: student.photo, avatar_index: student.avatarIndex,
     stage: student.stage, stage_known: student.stageKnown ?? null, starts_at: student.startsAt || null,
     level: student.level, desired_position: student.desiredPosition, career_goal: student.careerGoal, links,
     background: student.background, experience: student.experience, strengths: student.strengths,
@@ -93,6 +102,6 @@ export function studentUpdateToApi(student: Student): StudentUpdateRequest {
   return {
     ...studentCreateToApi(student),
     expected_version: student.version ?? 1,
-    links: Object.fromEntries(Object.entries(student.links).map(([key, value]) => [key, value.trim() || null])),
+    links: Object.fromEntries(Object.entries(student.links).map(([key, value]) => [key, key === 'portfolio' || key === 'resume' ? null : value.trim() || null])),
   }
 }

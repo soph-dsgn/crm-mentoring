@@ -58,14 +58,16 @@ export function sourceNameMismatch(draft: StrategyImportDraft, student: Student)
   return studentWords.some(word => normalize(sourceName).includes(word)) ? null : sourceName
 }
 
-export function buildImportPayload(draft: StrategyImportDraft, student: Student, selection: ProfileSelection, fileName: string): StrategyImportApply {
+export const BASE_STAGES = ['01 Введение', '02 Тренировки', '03 Портфолио', '04 Отклики'] as const
+
+export function buildImportPayload(draft: StrategyImportDraft, student: Student, selection: ProfileSelection, fileName: string, stageTitles: string[] = draft.sections.map(section => section.title)): StrategyImportApply {
   const profile: StrategyImportProfile = {}
   for (const field of Object.keys(selection) as ProfileField[]) if (selection[field] && draft.profile[field]) profile[field] = draft.profile[field]
   return {
     expected_version: student.version ?? 1,
     source: { file_name: fileName.slice(0, 255), title: draft.source_title.slice(0, 255), sha256: draft.sha256 },
     profile,
-    sections: draft.sections,
+    sections: draft.sections.map((section, index) => ({ ...section, title: stageTitles[index] || section.title })),
   }
 }
 
@@ -78,11 +80,11 @@ export function strategyImportErrorMessage(error: unknown): string {
     case 'too_many_pages': return 'В файле больше 80 страниц. Разделите стратегию или уберите лишние вложения'
     case 'payload_too_large': return 'Файл больше 10 МБ. Экспортируйте страницу без вложенных страниц'
     case 'no_strategy_found': return 'В файле не найдены таблицы стратегии с колонками «Этап» и «Статус»'
-    case 'strategy_not_empty': return 'У ученицы уже есть разделы стратегии. Импорт доступен только в пустую стратегию'
-    case 'version_conflict': return 'Профиль ученицы изменился в другой сессии. Загрузите файл заново'
+    case 'strategy_not_empty': return 'В стратегии уже есть задачи. Импорт доступен, пока этапы пустые'
+    case 'version_conflict': return 'Профиль ученика изменился в другой сессии. Загрузите файл заново'
     case 'curator_assignment_changed': return 'Назначение куратора изменилось. Обновите страницу'
-    case 'forbidden': return 'У вас нет прав изменять эту ученицу'
-    case 'not_found': return 'Ученица больше недоступна'
+    case 'forbidden': return 'У вас нет прав изменять этого ученика'
+    case 'not_found': return 'Ученик больше недоступен'
     case 'validation_error': return 'Данные из файла не прошли проверку. Проверьте файл и повторите'
     default: return 'Сервер не смог выполнить импорт. Попробуйте ещё раз'
   }

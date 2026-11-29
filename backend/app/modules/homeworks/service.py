@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
+from app.modules.auth.authorization import student_write_condition
 from app.modules.auth.dependencies import utc_now
-from app.modules.groups.models import Group
 from app.modules.homeworks.models import Homework, HomeworkHistory, HomeworkItem, HomeworkStatus
 from app.modules.homeworks.schemas import HomeworkCreate, HomeworkTransition, HomeworkUpdate
 from app.modules.strategies.models import (
@@ -42,11 +42,10 @@ def _admin_scope(strategy_id: str, actor: User):
     statement = (
         select(Strategy.id)
         .join(Student, Strategy.student_id == Student.id)
-        .join(Group, Student.group_id == Group.id)
         .where(Strategy.id == strategy_id)
     )
     if not actor.is_owner:
-        statement = statement.where(Group.curator_id == actor.id)
+        statement = statement.where(student_write_condition(actor))
     return exists(statement)
 
 
@@ -58,15 +57,15 @@ def _student_scope(strategy_id: str, actor: User):
     )
 
 
-def _group_id(database: Session, strategy_id: str) -> str:
-    group_id = database.scalar(
+def _group_id(database: Session, strategy_id: str) -> str | None:
+    row = database.execute(
         select(Student.group_id)
         .join(Strategy, Strategy.student_id == Student.id)
         .where(Strategy.id == strategy_id)
-    )
-    if group_id is None:
+    ).first()
+    if row is None:
         raise _not_found("Strategy")
-    return group_id
+    return row[0]
 
 
 def _load_homework(database: Session, homework_id: str) -> Homework | None:

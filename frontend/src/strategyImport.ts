@@ -31,7 +31,7 @@ export function mergeStrategies(current: AppData, source: unknown): AppData {
     const existing = students.find(s => s.id === imported.id || (s.groupId === groupId && sameName(s.name, imported.name)))
     if (existing) {
       if (existing.id !== imported.id) {
-        conflicts.add(`Ученица «${imported.name}», ${groups.find(g => g.id === groupId)?.name}: импорт пропущен, существующий профиль сохранён. Сверьте стратегию вручную.`)
+        conflicts.add(`Ученик «${imported.name}», ${groups.find(g => g.id === groupId)?.name}: импорт пропущен, существующий профиль сохранён. Сверьте стратегию вручную.`)
         continue
       }
       // Stable IDs let us add source records that are still missing without touching user edits.

@@ -177,5 +177,5 @@ export function SessionErrorScreen({ onRetry }: { onRetry: () => void | Promise<
 }
 
 export function StudentAccessScreen({ onLogout }: { onLogout: () => Promise<void> }) {
-  return <AuthLayout compact title="Личный кабинет пока не подключён" description="Этот этап открывает рабочее пространство кураторов. Доступ ученицы появится после подключения её стратегии и домашних заданий к серверу"><LogoutAction onLogout={onLogout}/></AuthLayout>
+  return <AuthLayout compact title="Личный кабинет пока не подключён" description="Этот этап открывает рабочее пространство кураторов. Доступ ученика появится после подключения его стратегии и домашних заданий к серверу"><LogoutAction onLogout={onLogout}/></AuthLayout>
 }

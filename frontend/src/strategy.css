@@ -80,3 +80,45 @@
   .strategy-import .knowledge-import-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .strategy-import .dialog-actions { flex-direction: column-reverse; align-items: stretch; }
 }
+
+/* Status filter and per-student task archive */
+.study-filters { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 18px; }
+.study-filters button { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 13px; border:0; border-radius:999px; background:var(--ui-surface,#fff); color:#4b5160; font-size:13px; font-weight:600; }
+.study-filters button span { color:var(--ui-muted); font-weight:500; }
+.study-filters button.selected { background:#111; color:#fff; }
+.study-filters button.selected span { color:rgba(255,255,255,.7); }
+.study-archive { margin-top:24px; padding:6px 18px; border-radius:var(--radius-card,20px); background:rgba(255,255,255,.6); }
+.study-archive .study-section-toggle strong { font-size:16px; }
+.study-archive-body { display:grid; gap:10px; padding:4px 0 16px; }
+.study-archive-hint { margin:0 0 4px; color:var(--ui-muted); font-size:13px; }
+.study-archive-row { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px; background:#fff; }
+.study-archive-title { flex:1; min-width:0; display:grid; gap:2px; padding:0; border:0; background:none; text-align:left; cursor:pointer; }
+.study-archive-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+.study-archive-title small { color:var(--ui-muted); font-size:12px; }
+.study-archive-actions { display:flex; flex-wrap:wrap; gap:8px; }
+@media (max-width:640px) { .study-archive-row { flex-direction:column; align-items:stretch; } }
+.strategy-import-stage { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(160px,220px); align-items:center; gap:10px; padding:10px 13px 0; font-size:13px; font-weight:600; }
+.strategy-import-stage > span:first-child { overflow-wrap:anywhere; }
+.strategy-import-stage > span[aria-hidden] { color:var(--ui-muted); }
+@media (max-width:560px) { .strategy-import-stage { grid-template-columns:1fr; } .strategy-import-stage > span[aria-hidden] { display:none; } }
+
+/* Two explicit ways to fill a strategy: in the CRM or from Notion */
+.strategy-source { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin:4px 0 0; padding:0; border:0; }
+.strategy-source legend { margin-bottom:8px; color:var(--ui-muted); font-size:13px; }
+.strategy-source label { display:flex; gap:10px; align-items:flex-start; padding:14px 16px; border:1px solid var(--ui-line); border-radius:var(--radius-control); background:var(--ui-surface); cursor:pointer; }
+.strategy-source label.selected { border-color:var(--ui-text); box-shadow:0 0 0 1px var(--ui-text); }
+.strategy-source input { margin-top:3px; accent-color:var(--ui-text); }
+.strategy-source span { display:grid; gap:4px; }
+.strategy-source strong { font-size:14px; }
+.strategy-source small { color:var(--ui-muted); font-size:12px; line-height:17px; }
+.study-start { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin:16px 0; padding:18px 20px; border-radius:var(--radius-card); background:var(--ui-surface); }
+.study-start strong { font-size:16px; }
+.study-start p { margin:4px 0 0; color:var(--ui-muted); font-size:13px; }
+.study-start-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.study-quick-add { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px; margin-top:8px; padding:10px 14px; border:1px dashed var(--ui-line); border-radius:var(--radius-control); color:var(--ui-muted); }
+.study-quick-add:focus-within { border-style:solid; border-color:var(--ui-text); }
+.study-quick-add > svg { margin-top:6px; flex-shrink:0; }
+.study-quick-add textarea { flex:1; min-width:200px; min-height:30px; padding:4px 0; border:0; outline:0; resize:none; background:transparent; color:var(--ui-text); font:inherit; font-size:14px; line-height:22px; }
+.study-quick-add p { flex-basis:100%; margin:0; color:#a13a22; font-size:13px; }
+.study-quick-add textarea:focus, .study-quick-add textarea:focus-visible { outline:none; box-shadow:none; }
+.strategy-source { margin-bottom:6px; }

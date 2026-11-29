@@ -83,6 +83,11 @@ try {
   assert.equal(state.strategyErrorMessage(new http.ApiError(409, 'homework_review_pending', 'locked')), 'Статус задачи заблокирован, пока домашняя работа находится на проверке')
   assert.equal(state.strategyErrorMessage(new http.ApiError(403, 'forbidden', 'no')), 'У вас нет прав изменять эту стратегию')
 
+  const lines = await server.ssrLoadModule('/src/strategies/taskLines.ts')
+  assert.deepEqual(lines.parseTaskLines('- Собрать резюме\r\n\n2) Отклик №1\n• Портфолио\n[ ] Созвон\n[x] Тест\n   '), ['Собрать резюме', 'Отклик №1', 'Портфолио', 'Созвон', 'Тест'])
+  assert.equal(lines.parseTaskLines('x'.repeat(300))[0].length, 255)
+  assert.equal(lines.parseTaskLines(Array.from({ length: 150 }, (_, index) => `Задача ${index}`).join('\n')).length, 100)
+
   console.log('Strategies/tasks/Anya approval integration verification passed')
 
   const importState = await server.ssrLoadModule('/src/strategies/strategyImportState.ts')
@@ -108,7 +113,7 @@ try {
   assert.equal(importPayload.expected_version, 4)
   assert.equal(importPayload.source.sha256, importDraft.sha256)
   assert.match(importState.importWarningLabel('status_missing'), /Не начато/)
-  assert.match(importState.strategyImportErrorMessage(new http.ApiError(409, 'strategy_not_empty', 'x')), /пустую стратегию/)
+  assert.match(importState.strategyImportErrorMessage(new http.ApiError(409, 'strategy_not_empty', 'x')), /этапы пустые/)
   const previewCalls = []
   const fetchBeforePreview = globalThis.fetch
   globalThis.fetch = async (url, init) => { previewCalls.push({ url, init }); return new Response(JSON.stringify(importDraft), { status: 200, headers: { 'content-type': 'application/json' } }) }

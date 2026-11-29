@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import is_owner
+from app.modules.auth.authorization import is_owner, student_write_condition
 from app.modules.groups.models import Group, GroupStatus
+from app.modules.strategies.models import Strategy, StrategySection
 from app.modules.students.models import Student
 from app.modules.students.schemas import StudentCreate, StudentTransfer, StudentUpdate
 from app.modules.users.audit import AuditAction
@@ -55,35 +56,63 @@ def _lock_group_for_student_creation(database: Session, actor: User, group: Grou
         raise _conflict("group_changed", "Group is archived or its curator assignment changed")
 
 
+BASE_STAGE_TITLES = ("01 Введение", "02 Тренировки", "03 Портфолио", "04 Отклики")
+
+
 def create_student(
     database: Session,
     actor: User,
-    group: Group,
+    group: Group | None,
     payload: StudentCreate,
 ) -> Student:
-    _lock_group_for_student_creation(database, actor, group)
+    """Create a student in a group, or without one to be placed into a group later."""
+    ensure_admin(actor)
+    if group is not None:
+        _lock_group_for_student_creation(database, actor, group)
     values = payload.model_dump()
     values["links"] = {key: str(value) for key, value in payload.links.items()}
-    student = Student(group_id=group.id, **values)
+    student = Student(group_id=group.id if group else None, created_by_user_id=actor.id, **values)
     database.add(student)
+    database.flush()
+    # Every new student starts with the four standard stages of the mentoring programme.
+    strategy = Strategy(student_id=student.id, source_metadata={"base_stages": True})
+    database.add(strategy)
+    database.flush()
+    database.add_all(
+        StrategySection(strategy_id=strategy.id, title=title, position=position)
+        for position, title in enumerate(BASE_STAGE_TITLES)
+    )
     database.flush()
     record_audit(
         database,
         actor=actor,
         action=AuditAction.STUDENT_CREATED,
-        target_group_id=group.id,
+        target_group_id=group.id if group else None,
         details={"student_id": student.id},
     )
     return student
 
 
+def list_unassigned_students(database: Session, actor: User) -> list[Student]:
+    ensure_admin(actor)
+    return list(
+        database.scalars(
+            select(Student)
+            .where(Student.group_id.is_(None))
+            .order_by(Student.archived_at.is_not(None), Student.name, Student.id)
+        )
+    )
+
+
 def _student_scope(statement, actor: User, student: Student):
     if is_owner(actor):
         return statement
-    return statement.where(
-        Student.group_id.in_(select(Group.id).where(Group.curator_id == actor.id)),
-        Student.group_id == student.group_id,
+    same_group = (
+        Student.group_id.is_(None)
+        if student.group_id is None
+        else Student.group_id == student.group_id
     )
+    return statement.where(student_write_condition(actor), same_group)
 
 
 def _refresh_or_conflict(database: Session, student: Student, rowcount: int) -> Student:
@@ -146,8 +175,9 @@ def transfer_student(
         raise ApiError(404, "not_found", "Target group not found")
     if not is_owner(actor) and target.curator_id != actor.id:
         raise ApiError(403, "forbidden", "Operation not permitted")
-    # Lock both groups in the same order as a simultaneous reverse transfer.
-    for group_id in sorted((source_id, target_id)):
+    # Lock both groups in the same order as a simultaneous reverse transfer. A student
+    # without a group is placed into the target group only.
+    for group_id in sorted(item for item in (source_id, target_id) if item is not None):
         statement = update(Group).where(Group.id == group_id, Group.status != GroupStatus.ARCHIVED)
         if not is_owner(actor):
             statement = statement.where(Group.curator_id == actor.id)
@@ -161,7 +191,7 @@ def transfer_student(
         update(Student)
         .where(
             Student.id == student.id,
-            Student.group_id == source_id,
+            Student.group_id.is_(None) if source_id is None else Student.group_id == source_id,
             Student.version == payload.expected_version,
         )
         .values(group_id=target_id, version=Student.version + 1, updated_at=now)

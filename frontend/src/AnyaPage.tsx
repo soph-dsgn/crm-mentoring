@@ -19,6 +19,8 @@ type Props = {
   partialErrorCount?: number
   onRetry?: () => void
   canWriteTask?: (task: StrategyTask) => boolean
+  /** Rendered inside the «Задачи Ани» hub, which owns the page heading. */
+  embedded?: boolean
 }
 
 type Filter = ApprovalStatus | 'all'
@@ -32,7 +34,7 @@ function approvalNextStep(status: ApprovalStatus, reviewer: boolean): string {
   return status === 'to_send' ? 'Передать Ане, когда материал готов' : status === 'sent' ? 'Ждём, когда Аня возьмёт задачу' : status === 'reviewing' ? 'Аня проверяет — ничего делать не нужно' : status === 'revision' ? 'Внести правки и отправить повторно' : 'Согласовано — можно двигаться дальше'
 }
 
-export default function AnyaPage({data,onStudent,onTask,onApproval,reviewer=false,loading=false,error='',partialErrorCount=0,onRetry,canWriteTask=()=>true}:Props) {
+export default function AnyaPage({data,onStudent,onTask,onApproval,reviewer=false,loading=false,error='',partialErrorCount=0,onRetry,canWriteTask=()=>true,embedded=false}:Props) {
   const calm=useCalmMotion()
   const all = data.tasks.filter(needsAnyaApproval)
   const countOf=(status:Filter)=>status==='all'?all.length:all.filter(task=>approvalState(task)===status).length
@@ -67,11 +69,11 @@ export default function AnyaPage({data,onStudent,onTask,onApproval,reviewer=fals
     :[[countOf('revision'),'нужны правки'],[countOf('sent')+countOf('reviewing'),'у Ани'],[countOf('approved'),'согласовано']]
 
   return <div className="approval-page">
-    <div className="page-heading"><div><h1>Задачи Ани</h1><p>{reviewer?'Задачи, которые кураторы передали на проверку. Решение принимаете только вы':'Передайте задачу из стратегии — Аня проверит её и согласует или вернёт с правками'}</p></div></div>
+    {!embedded&&<div className="page-heading"><div><h1>Задачи Ани</h1><p>{reviewer?'Задачи, которые кураторы передали на проверку. Решение принимаете только вы':'Передайте задачу из стратегии — Аня проверит её и согласует или вернёт с правками'}</p></div></div>}
     {partialErrorCount>0&&<div className="account-state account-state-error" role="alert"><strong>Часть согласований не загрузилась</strong><p>Показаны доступные данные. Некоторые группы или статусы временно недоступны</p>{onRetry&&<button className="btn secondary" onClick={onRetry}>Загрузить ещё раз</button>}</div>}
     <div className="approval-summary" aria-label="Состояние согласований">{summary.map(([count,text])=><div key={text}><strong>{count}</strong><span>{text}</span></div>)}</div>
     <div className="tabs approval-tabs" role="tablist" aria-label="Статус согласования">{filters.map(status=><button key={status} role="tab" aria-selected={filter===status} className={filter===status?'selected':''} onClick={()=>setFilter(status)}>{label(status)} <span>{countOf(status)}</span>{filter===status&&<motion.i className="motion-tab-indicator" layoutId="approval-tab-indicator" transition={calm.tab}/>}</button>)}</div>
-    <div className="approval-filters"><label><Search size={17} weight="regular"/><input aria-label="Поиск согласований" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Задача, ученица или комментарий"/></label><Select aria-label="Фильтр по группе" value={groupId} onChange={event=>setGroupId(event.target.value)}><option value="all">Все группы</option>{data.groups.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</Select></div>
+    <div className="approval-filters"><label><Search size={17} weight="regular"/><input aria-label="Поиск согласований" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Задача, ученик или комментарий"/></label><Select aria-label="Фильтр по группе" value={groupId} onChange={event=>setGroupId(event.target.value)}><option value="all">Все группы</option>{data.groups.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</Select></div>
     {tasks.length?<div className="approval-list">{tasks.map(task=>{
       const student=data.students.find(item=>item.id===task.studentId)
       const group=data.groups.find(item=>item.id===student?.groupId)
@@ -85,7 +87,7 @@ export default function AnyaPage({data,onStudent,onTask,onApproval,reviewer=fals
       const reviewOpen=reviewer&&!task.archivedAt&&['sent','reviewing','approved'].includes(status)
       const commentLabel=status==='revision'?'Комментарий Ани':status==='approved'?'Комментарий':'Что проверить'
       return <article className={`approval-card approval-${status}`} key={task.id} aria-busy={pending}>
-        <div className="approval-card-head"><div><button className="approval-title" onClick={()=>onTask(task.id)}>{task.title}</button><p>{student?<button onClick={()=>onStudent(student.id)}>{student.name}</button>:<span>Ученица удалена</span>} · {group?.name||'Группа удалена'}</p></div><span className="approval-status">{reviewer&&reviewerChips[status]?reviewerChips[status]:APPROVAL_STATUS[status]}</span></div>
+        <div className="approval-card-head"><div><button className="approval-title" onClick={()=>onTask(task.id)}>{task.title}</button><p>{student?<button onClick={()=>onStudent(student.id)}>{student.name}</button>:<span>Ученик удалён</span>} · {group?.name||'Группа удалена'}</p></div><span className="approval-status">{reviewer&&reviewerChips[status]?reviewerChips[status]:APPROVAL_STATUS[status]}</span></div>
         <div className="approval-card-meta">{task.archivedAt&&<span>Задача в архиве</span>}{task.approvalSentAt&&status!=='to_send'&&<span>Передано {dateLabel(task.approvalSentAt.slice(0,10))}</span>}</div>
         {material&&<a className="approval-material" href={material} target="_blank" rel="noopener noreferrer">Открыть материал <ExternalLink size={15} weight="regular"/></a>}
         {task.approvalComment&&<div className="approval-note"><small>{commentLabel}</small><p>{task.approvalComment}</p></div>}
@@ -105,6 +107,6 @@ export default function AnyaPage({data,onStudent,onTask,onApproval,reviewer=fals
           <div className="approval-actions"><button className="btn dark" disabled={pending}>{pending?'Отправляем…':status==='revision'?'Отправить Ане повторно':'Передать Ане'}</button></div>
         </form>}
       </article>
-    })}</div>:<div className="profile-empty"><strong>{all.length?'Здесь пусто':reviewer?'Пока ничего не передали':'Согласований пока нет'}</strong><p>{all.length?'Выберите другую вкладку или группу':reviewer?'Задачи появятся, когда кураторы передадут их на проверку':'Откройте задачу в стратегии ученицы и нажмите «Передать Ане»'}</p></div>}
+    })}</div>:<div className="profile-empty"><strong>{all.length?'Здесь пусто':reviewer?'Пока ничего не передали':'Согласований пока нет'}</strong><p>{all.length?'Выберите другую вкладку или группу':reviewer?'Задачи появятся, когда кураторы передадут их на проверку':'Откройте задачу в стратегии ученика и нажмите «Передать Ане»'}</p></div>}
   </div>
 }

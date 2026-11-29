@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useDialogA11y } from './dialogA11y'
@@ -14,17 +15,20 @@ type DialogProps = {
   dismissible?: boolean
 }
 
+// Dialogs live in <body>: a page wrapper with a transform would otherwise trap the fixed backdrop under the toolbar.
+const inBody = (node: ReactNode) => typeof document === 'undefined' ? node : createPortal(node, document.body)
+
 export function Dialog({open,title,description,children,onClose,wide=false,dismissible=true}:DialogProps) {
   const calm=useCalmMotion()
   const titleId=useId()
   const descriptionId=useId()
   const dialogRef=useDialogA11y(open,dismissible?onClose:()=>{})
-  return <AnimatePresence initial={false}>{open&&<motion.div className="modal-backdrop" {...calm.backdrop} onMouseDown={event=>{if(dismissible&&event.target===event.currentTarget)onClose()}}>
+  return inBody(<AnimatePresence initial={false}>{open&&<motion.div className="modal-backdrop" {...calm.backdrop} onMouseDown={event=>{if(dismissible&&event.target===event.currentTarget)onClose()}}>
     <motion.div ref={dialogRef} data-dialog-root tabIndex={-1} className={`dialog ${wide?'wide':''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description?descriptionId:undefined} {...calm.modal}>
       <div className="dialog-head"><div><h2 id={titleId}>{title}</h2>{description&&<p id={descriptionId}>{description}</p>}</div>{dismissible&&<button type="button" className="icon-btn" aria-label="Закрыть" onClick={onClose}><XIcon size={20} weight="regular"/></button>}</div>
       {children}
     </motion.div>
-  </motion.div>}</AnimatePresence>
+  </motion.div>}</AnimatePresence>)
 }
 
 type ConfirmProps = {

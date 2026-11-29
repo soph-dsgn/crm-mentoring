@@ -26,7 +26,11 @@ export const studentsApi = {
     return apiRequest<StudentRead>(studentPath(studentId), { signal })
   },
   create(groupId: string, payload: StudentCreateRequest, signal?: AbortSignal) {
-    return apiRequest<StudentRead>(rosterPath(groupId), { method: 'POST', body: payload, signal })
+    // Without a group the student is created unassigned and placed into a group later.
+    return apiRequest<StudentRead>(groupId ? rosterPath(groupId) : '/api/v1/students', { method: 'POST', body: payload, signal })
+  },
+  listUnassigned(signal?: AbortSignal) {
+    return apiRequest<StudentListResponse>('/api/v1/students/unassigned', { signal })
   },
   update(studentId: string, payload: StudentUpdateRequest, signal?: AbortSignal) {
     return apiRequest<StudentRead>(studentPath(studentId), { method: 'PATCH', body: payload, signal })

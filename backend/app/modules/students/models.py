@@ -62,10 +62,20 @@ class Student(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    group_id: Mapped[str] = mapped_column(
+    # A student may be created and filled in before being placed into a group.
+    group_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("groups.id", ondelete="RESTRICT", onupdate="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey(
+            "users.id",
+            ondelete="RESTRICT",
+            onupdate="RESTRICT",
+            name="fk_students_created_by_user_id_users",
+        ),
     )
     user_id: Mapped[str | None] = mapped_column(String(36))
     user_role: Mapped[UserRole] = mapped_column(
@@ -76,6 +86,13 @@ class Student(Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     age: Mapped[int | None] = mapped_column(Integer)
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    positions: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default="[]"
+    )
+    documents: Mapped[list[dict[str, str]]] = mapped_column(
+        JSON, nullable=False, default=list, server_default="[]"
+    )
     photo: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     avatar_index: Mapped[int] = mapped_column(
         Integer, nullable=False, default=-1, server_default="-1"
@@ -115,5 +132,7 @@ class Student(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
-    group: Mapped[Group] = relationship(back_populates="students")
-    user: Mapped[User | None] = relationship(back_populates="student_profile")
+    group: Mapped[Group | None] = relationship(back_populates="students")
+    user: Mapped[User | None] = relationship(
+        back_populates="student_profile", foreign_keys="[Student.user_id, Student.user_role]"
+    )

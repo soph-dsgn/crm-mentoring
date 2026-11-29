@@ -17,6 +17,7 @@ class CurrentUserResponse(BaseModel):
     id: str
     login: str
     display_name: str
+    photo: str = ""
     role: UserRole
     is_owner: bool
     must_change_password: bool

@@ -60,6 +60,9 @@ export const strategiesApi = {
   archiveTask(taskId: string, expectedVersion: number, signal?: AbortSignal) {
     return apiRequest<StrategyTaskRead>(`/api/v1/strategy-tasks/${encoded(taskId)}/archive`, { method: 'POST', body: { expected_version: expectedVersion }, signal })
   },
+  deleteTask(taskId: string, expectedVersion: number, signal?: AbortSignal) {
+    return apiRequest<void>(`/api/v1/strategy-tasks/${encoded(taskId)}/delete`, { method: 'POST', body: { expected_version: expectedVersion }, signal })
+  },
   restoreTask(taskId: string, expectedVersion: number, signal?: AbortSignal) {
     return apiRequest<StrategyTaskRead>(`/api/v1/strategy-tasks/${encoded(taskId)}/restore`, { method: 'POST', body: { expected_version: expectedVersion }, signal })
   },

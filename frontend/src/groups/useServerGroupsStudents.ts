@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { groupsApi } from '../api/groups'
 import { groupCreateToApi, groupFromApi, groupUpdateToApi, studentCreateToApi, studentFromApi, studentUpdateToApi } from '../api/mappers'
 import { studentsApi } from '../api/students'
@@ -19,21 +19,29 @@ export function useServerGroupsStudents(identityKey: string) {
   const [error, setError] = useState<unknown>(null)
   const [partialErrorCount, setPartialErrorCount] = useState(0)
 
+  // Changes made while a full reload is in flight win over its older snapshot.
+  const mutations = useRef(0)
   const load = useCallback(async (signal?: AbortSignal) => {
+    const startedAt = mutations.current
     setStatus(current => current === 'ready' ? 'ready' : 'loading')
     setError(null)
     try {
       const groupWires = await groupsApi.listAll({}, signal)
       const nextGroups = groupWires.map(groupFromApi)
-      const rosterResults = await Promise.allSettled(nextGroups.map(group => studentsApi.listAll(group.id, signal)))
+      const [rosterResults, unassignedResult] = await Promise.all([
+        Promise.allSettled(nextGroups.map(group => studentsApi.listAll(group.id, signal))),
+        studentsApi.listUnassigned(signal).then(page => page.items, () => null),
+      ])
       if (signal?.aborted) return
       const rosterPages = partitionSettled(rosterResults)
       if (nextGroups.length && !rosterPages.values.length) throw rosterPages.errors[0]
-      const nextStudents = rosterPages.values.flat().map(studentFromApi)
+      const nextStudents = [...rosterPages.values.flat(), ...(unassignedResult ?? [])].map(studentFromApi)
       const loadedGroups = filterFulfilledSources(nextGroups, rosterResults)
-      setGroups(loadedGroups)
-      setStudents(nextStudents)
-      setPartialErrorCount(rosterPages.errors.length)
+      if (startedAt === mutations.current) {
+        setGroups(loadedGroups)
+        setStudents(nextStudents)
+      }
+      setPartialErrorCount(rosterPages.errors.length + (unassignedResult ? 0 : 1))
       setStatus('ready')
     } catch (nextError) {
       if (nextError instanceof DOMException && nextError.name === 'AbortError') return
@@ -51,12 +59,14 @@ export function useServerGroupsStudents(identityKey: string) {
 
   const refreshGroup = useCallback(async (groupId: string, signal?: AbortSignal) => {
     const next = groupFromApi(await groupsApi.get(groupId, signal))
+    mutations.current++
     setGroups(current => replaceById(current, next))
     return next
   }, [])
 
   const refreshStudent = useCallback(async (studentId: string, signal?: AbortSignal) => {
     const next = studentFromApi(await studentsApi.get(studentId, signal))
+    mutations.current++
     setStudents(current => replaceById(current, next))
     return next
   }, [])
@@ -75,6 +85,7 @@ export function useServerGroupsStudents(identityKey: string) {
       ? await withConflictRefresh(() => groupsApi.update(group.id, groupUpdateToApi(group)), () => refreshGroup(group.id))
       : await groupsApi.create(groupCreateToApi(group))
     const next = groupFromApi(wire)
+    mutations.current++
     setGroups(current => replaceById(current, next))
     return next
   }, [refreshGroup, withConflictRefresh])
@@ -87,6 +98,7 @@ export function useServerGroupsStudents(identityKey: string) {
         ? () => groupsApi.restore(group.id, expectedVersion)
         : () => groupsApi.update(group.id, { expected_version: expectedVersion, status: nextStatus, ...(nextStatus === 'completed' && !group.actualEndsAt ? { actual_ends_at: new Date().toISOString().slice(0, 10) } : {}) })
     const next = groupFromApi(await withConflictRefresh(request, () => refreshGroup(group.id)))
+    mutations.current++
     setGroups(current => replaceById(current, next))
     return next
   }, [refreshGroup, withConflictRefresh])
@@ -96,6 +108,7 @@ export function useServerGroupsStudents(identityKey: string) {
       ? await withConflictRefresh(() => studentsApi.update(student.id, studentUpdateToApi(student)), () => refreshStudent(student.id))
       : await studentsApi.create(student.groupId, studentCreateToApi(student))
     const next = studentFromApi(wire)
+    mutations.current++
     setStudents(current => replaceById(current, next))
     return next
   }, [refreshStudent, withConflictRefresh])
@@ -104,6 +117,7 @@ export function useServerGroupsStudents(identityKey: string) {
     const expectedVersion = student.version ?? 1
     const request = archived ? () => studentsApi.archive(student.id, expectedVersion) : () => studentsApi.restore(student.id, expectedVersion)
     const next = studentFromApi(await withConflictRefresh(request, () => refreshStudent(student.id)))
+    mutations.current++
     setStudents(current => replaceById(current, next))
     return next
   }, [refreshStudent, withConflictRefresh])
@@ -114,6 +128,7 @@ export function useServerGroupsStudents(identityKey: string) {
       () => refreshStudent(student.id),
     )
     const next = studentFromApi(wire)
+    mutations.current++
     setStudents(current => replaceById(current, next))
     return next
   }

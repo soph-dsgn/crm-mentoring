@@ -155,6 +155,7 @@ class StrategyTask(Base):
     blocker: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    priority: Mapped[str] = mapped_column(String(16), nullable=False, default="", server_default="")
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     study_status: Mapped[StudyStatus] = mapped_column(

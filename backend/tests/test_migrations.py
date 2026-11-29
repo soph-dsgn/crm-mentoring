@@ -49,9 +49,12 @@ def test_initial_migration_upgrade_and_downgrade_clean_sqlite(tmp_path: Path) ->
             "legacy_id_mappings",
             "login_attempts",
             "meetings",
+            "owner_request_activity",
+            "owner_requests",
             "strategies",
             "strategy_sections",
             "strategy_tasks",
+            "student_files",
             "students",
             "task_history",
             "users",
@@ -1126,3 +1129,129 @@ def test_user_management_migration_rejects_existing_inactive_group_curator(
             )
     finally:
         inspected_engine.dispose()
+
+
+def _seed_task(connection, *, archived: bool) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO users (id, login, normalized_login, role, password_hash) "
+            "VALUES ('u1', 'curator', 'curator', 'admin', 'x')"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO groups (id, curator_id, curator_role, name, starts_at, status) "
+            "VALUES ('g1', 'u1', 'admin', 'Г', '2026-01-01', 'active')"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO students (id, group_id, name, links) "
+            "VALUES ('s1', 'g1', 'Ученица', "
+            '\'{"portfolio": "https://example.com/p", "telegram": "https://t.me/x"}\')'
+        )
+    )
+    connection.execute(text("INSERT INTO strategies (id, student_id) VALUES ('st1', 's1')"))
+    connection.execute(
+        text(
+            "INSERT INTO strategy_sections (id, strategy_id, title, position) "
+            "VALUES ('sec1', 'st1', 'Раздел', 0)"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO strategy_tasks "
+            "(id, strategy_id, section_id, title, position, archived_at) "
+            "VALUES ('t1', 'st1', 'sec1', 'Задача', 0, :archived)"
+        ),
+        {"archived": "2026-11-29 10:00:00" if archived else None},
+    )
+    connection.execute(
+        text(
+            "INSERT INTO task_history (id, task_id, actor_user_id, event_type) "
+            "VALUES ('h1', 't1', 'u1', 'task_created')"
+        )
+    )
+
+
+def test_history_of_active_task_stays_append_only_after_profile_migration(tmp_path: Path) -> None:
+    database_url = f"sqlite+pysqlite:///{(tmp_path / 'history.db').as_posix()}"
+    config = alembic_config(database_url)
+    command.upgrade(config, "20261126_0013")
+    engine = build_engine(database_url)
+    try:
+        with engine.begin() as connection:
+            _seed_task(connection, archived=False)
+        command.upgrade(config, "head")
+        with engine.begin() as connection:
+            links, documents = connection.execute(
+                text("SELECT links, documents FROM students WHERE id = 's1'")
+            ).one()
+            assert "portfolio" not in links and '"telegram"' in links
+            assert '"kind": "portfolio"' in documents
+        with (
+            pytest.raises(IntegrityError, match="task_history_append_only"),
+            engine.begin() as connection,
+        ):
+            connection.execute(text("DELETE FROM task_history WHERE id = 'h1'"))
+        with (
+            pytest.raises(IntegrityError, match="task_history_append_only"),
+            engine.begin() as connection,
+        ):
+            connection.execute(text("UPDATE task_history SET event_type = 'x'"))
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE strategy_tasks SET archived_at = '2026-11-29 10:00:00'")
+            )
+            connection.execute(text("DELETE FROM task_history WHERE task_id = 't1'"))
+            connection.execute(text("DELETE FROM strategy_tasks WHERE id = 't1'"))
+        command.downgrade(config, "20261126_0013")
+        with engine.begin() as connection:
+            assert (
+                '"portfolio"'
+                in connection.execute(
+                    text("SELECT links FROM students WHERE id = 's1'")
+                ).scalar_one()
+            )
+    finally:
+        engine.dispose()
+
+
+def test_owner_request_activity_is_append_only(tmp_path: Path) -> None:
+    database_url = f"sqlite+pysqlite:///{(tmp_path / 'requests.db').as_posix()}"
+    config = alembic_config(database_url)
+    command.upgrade(config, "head")
+    engine = build_engine(database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO users (id, login, normalized_login, role, password_hash) "
+                    "VALUES ('u1', 'curator', 'curator', 'admin', 'x')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO owner_requests (id, title, author_user_id) "
+                    "VALUES ('r1', 'Задача', 'u1')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO owner_request_activity (id, request_id, author_user_id, kind) "
+                    "VALUES ('a1', 'r1', 'u1', 'comment')"
+                )
+            )
+        for statement in (
+            "DELETE FROM owner_request_activity",
+            "UPDATE owner_request_activity SET body = 'x'",
+        ):
+            with (
+                pytest.raises(IntegrityError, match="owner_request_activity_append_only"),
+                engine.begin() as connection,
+            ):
+                connection.execute(text(statement))
+        command.downgrade(config, "20261130_0015")
+        assert "owner_requests" not in inspect(engine).get_table_names()
+    finally:
+        engine.dispose()

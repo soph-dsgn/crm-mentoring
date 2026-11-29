@@ -68,7 +68,7 @@ export function useStudentWorkspace(studentId:string){
     try{
       const wire=await studentApi.getProfile(studentId,signal)
       const currentProfile=studentFromApi(wire)
-      const currentGroup=await studentApi.getGroup(wire.group_id,signal)
+      const currentGroup=wire.group_id?await studentApi.getGroup(wire.group_id,signal):null
       if(signal?.aborted)return
       setProfile(currentProfile);setGroup(currentGroup);setProfileState({status:'ready',error:null})
       await Promise.allSettled([loadStrategy(currentProfile,signal),loadMeetings(signal)])

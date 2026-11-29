@@ -127,6 +127,7 @@ def test_successful_login_persists_only_token_hash_and_safe_response(auth_contex
         "id": user.id,
         "login": "curator",
         "display_name": "",
+        "photo": "",
         "role": "admin",
         "is_owner": False,
         "must_change_password": False,

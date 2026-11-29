@@ -1,1 +1,1 @@
-"""File metadata and storage abstraction (planned)."""
+"""Files attached to student profiles."""

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { CaretDownIcon as CaretDown, DatabaseIcon as Database, IdentificationBadgeIcon as IdentificationBadge, SignOutIcon as SignOut, UserCircleIcon as UserCircle } from '@phosphor-icons/react'
 import type { CurrentUser } from '../api/contracts'
-import { userInitial, userLabel } from './accountState'
+import { userLabel } from './accountState'
+import UserAvatar from './UserAvatar'
 
 export type AccountMenuTarget = 'profile' | 'accounts' | 'migration'
 
@@ -27,7 +28,7 @@ export default function AccountMenu({ user, onOpen, onLogout, logoutPending }: {
 
   return <div className="account-menu" ref={root}>
     <button className="account-menu-trigger" aria-haspopup="menu" aria-expanded={open} aria-label={`Аккаунт: ${userLabel(user)}`} onClick={() => setOpen(value => !value)}>
-      <span className="account-menu-avatar" aria-hidden="true">{userInitial(user)}</span>
+      <UserAvatar user={user} size={34}/>
       <span className="account-menu-name"><strong>{userLabel(user)}</strong><small>{role}</small></span>
       <CaretDown size={14}/>
     </button>

@@ -7,7 +7,9 @@ const securePassword = () => `Qa1!${randomUUID()}`
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}( |$)`) })
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
-const searchName = 'Поиск группы или ученицы'
+// Menu items may carry a «требуют внимания: N» badge in their accessible name.
+const navButton = (page, name) => page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: new RegExp(`^${name}`) })
+const searchName = 'Поиск группы или ученика'
 const accountMenu = page => page.getByRole('button', { name: /^Аккаунт:/ })
 const menuItem = (page, name) => page.getByRole('menuitem', { name, exact: true })
 async function openMenu(page, item) {
@@ -64,7 +66,7 @@ async function createCurator(owner, name) {
 }
 
 async function createGroup(page, name, checkInvalidDate = false) {
-  await button(page, 'Стратегии').click()
+  await button(page, 'Группы').click()
   await button(page, 'Новая группа').click()
   await page.getByLabel('Название группы').fill(name)
   if (checkInvalidDate) {
@@ -224,9 +226,9 @@ test('HTTPS release supports curator learning and independent sessions', async (
 
     const sourceId = await createGroup(curator, 'Приёмочная группа 1', true)
     const targetId = await createGroup(second, 'Приёмочная группа 2')
-    await button(second, 'Добавить ученицу').click()
+    await button(second, 'Добавить ученика').click()
     await second.getByLabel('Имя и фамилия').fill('Вторая тестовая ученица')
-    await button(second, 'Сохранить профиль').click()
+    await button(second, 'Создать и заполнить стратегию').click()
     await expect(heading(second, 'Вторая тестовая ученица')).toBeVisible()
     const foreignGroup = await second.request.get(`https://localhost:8443/api/v1/groups/${sourceId}`)
     const group = await foreignGroup.json()
@@ -242,21 +244,32 @@ test('HTTPS release supports curator learning and independent sessions', async (
     })).status()).toBe(403)
 
     const learner = 'Приёмочная Ученица'
-    await button(curator, 'Добавить ученицу').click()
+    await button(curator, 'Добавить ученика').click()
     await curator.getByLabel('Имя и фамилия').fill(learner)
-    await button(curator, 'Сохранить профиль').click()
+    // Flow 1: fill the strategy right in the CRM. The profile opens on the strategy, cursor in the first stage.
+    await expect(curator.getByRole('radio', { name: /Заполнить стратегию в CRM/ })).toBeChecked()
+    await button(curator, 'Создать и заполнить стратегию').click()
     await expect(heading(curator, learner)).toBeVisible()
     expect(await curator.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)).toBe(true)
-
-    await tab(curator, 'Стратегия').click()
-    await button(curator, 'Создать пустую').click()
+    // A new student starts with the four programme stages.
+    await expect(curator.locator('.study-section-toggle strong')).toHaveText(['01 Введение', '02 Тренировки', '03 Портфолио', '04 Отклики'])
+    const quickAdd = curator.getByRole('textbox', { name: 'Новые задачи в разделе 01 Введение' })
+    await expect(quickAdd).toBeFocused()
+    await quickAdd.fill('Знакомство с программой')
+    await quickAdd.press('Enter')
+    await expect(curator.getByText('Знакомство с программой', { exact: true })).toBeVisible()
+    await expect(quickAdd).toHaveValue('')
+    await quickAdd.fill('- Заполнить анкету\n2) Собрать референсы')
+    await button(curator, 'Добавить 2').click()
+    for (const title of ['Заполнить анкету', 'Собрать референсы']) await expect(curator.getByText(title, { exact: true })).toBeVisible()
+    await expect(curator.getByRole('group', { name: 'Как заполнить стратегию' })).toHaveCount(0)
     for (const section of ['Первый раздел', 'Второй раздел']) {
       await curator.getByRole('textbox', { name: 'Название нового раздела' }).fill(section)
       await button(curator, 'Добавить раздел').click()
       await expect(curator.getByRole('button', { name: new RegExp(section) }).first()).toBeVisible()
     }
     await button(curator, 'Переместить раздел выше: Второй раздел').click()
-    await expect(curator.locator('.study-section-toggle').first()).toContainText('Второй раздел')
+    await expect(curator.locator('.study-section-toggle').nth(4)).toContainText('Второй раздел')
     const first = curator.locator('.study-section').filter({ hasText: 'Первый раздел' })
     await button(first, 'Добавить задачу').click()
     await curator.getByLabel('Название задачи').fill('Синтетическая задача')
@@ -305,14 +318,14 @@ test('HTTPS release supports curator learning and independent sessions', async (
     const transition = page => page.waitForResponse(response =>
       response.url().endsWith('/approval/transition') && response.request().method() === 'POST')
     await button(owner, 'Обзор').click()
-    await button(owner, 'Задачи Ани').click()
+    await navButton(owner, 'Задачи Ани').click()
     await button(owner, 'Вернуть на доработку').click()
     await owner.getByLabel('Что нужно поправить').fill('Добавь пример')
     let response = transition(owner)
     await owner.locator('.approval-reply').getByRole('button', { name: 'Вернуть на доработку' }).click()
     expect((await response).status()).toBe(200)
 
-    await button(curator, 'Задачи Ани').click()
+    await navButton(curator, 'Задачи Ани').click()
     await expect(curator.getByText('Добавь пример')).toBeVisible()
     await curator.getByLabel('Что исправлено').fill('Пример добавлен')
     response = transition(curator)
@@ -321,7 +334,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(button(curator, 'Согласовать')).toHaveCount(0)
 
     await button(owner, 'Обзор').click()
-    await button(owner, 'Задачи Ани').click()
+    await navButton(owner, 'Задачи Ани').click()
     response = transition(owner)
     await button(owner, 'Согласовать').click()
     expect((await response).status()).toBe(200)
@@ -357,7 +370,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
 
     await tab(second, 'Обзор').click()
     await button(second.locator('.student-account-panel'), 'Создать аккаунт').click()
-    const studentForm = second.getByRole('dialog', { name: 'Аккаунт ученицы' })
+    const studentForm = second.getByRole('dialog', { name: 'Аккаунт ученика' })
     await studentForm.getByLabel('Логин').fill('acceptance.learner')
     await button(studentForm, 'Создать аккаунт').click()
     const studentCredentials = second.getByRole('dialog', { name: 'Временные данные для входа' })
@@ -377,7 +390,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
 
     const target = 'Приёмочная группа 2'
     for (const page of [owner, second]) {
-      await button(page.getByRole('navigation', { name: 'Путь к ученице' }), target).click()
+      await button(page.getByRole('navigation', { name: 'Путь к ученику' }), target).click()
       await button(page, 'Редактировать группу').click()
       await expect(page.getByRole('dialog', { name: 'Редактировать группу' })).toBeVisible()
     }
@@ -389,6 +402,107 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(second.getByRole('alert')).toContainText('Данные изменились в другой сессии')
     await expect(second.getByLabel('Заметки куратора')).toHaveValue('Конфликтующая версия заметки')
     await button(second, 'Отмена').click()
+
+    // Flow 2: a student created in the CRM without a group gets the strategy from a Notion PDF.
+    await button(second, 'Группы').click()
+    await tab(second, 'Ученики').click()
+    await button(second, 'Новый ученик').click()
+    await second.getByLabel('Имя и фамилия').fill('Ученик из Notion')
+    await second.getByRole('radio', { name: /Импортировать из Notion/ }).check()
+    await button(second, 'Создать и импортировать из Notion').click()
+    const importDialog = second.getByRole('dialog', { name: 'Импорт стратегии из Notion' })
+    await expect(importDialog).toBeVisible()
+    await importDialog.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('../../backend/tests/fixtures/notion-strategy-synthetic.pdf', import.meta.url)))
+    const confirmImport = importDialog.getByRole('button', { name: /^Импортировать \d/ })
+    await expect(confirmImport).toBeVisible({ timeout: 30_000 })
+    await confirmImport.click()
+    await expect(importDialog.getByRole('heading', { name: 'Стратегия заполнена' })).toBeVisible({ timeout: 30_000 })
+    await button(importDialog, 'Открыть стратегию').click()
+    await expect(second.locator('.profile-identity')).toContainText('Без группы')
+    await button(second, 'Распределить в группу').click()
+    await second.getByRole('combobox', { name: 'Группа назначения' }).click()
+    await second.getByRole('option', { name: 'Приёмочная группа 2' }).click()
+    await button(second, 'Распределить').click()
+    await expect(second.locator('.profile-identity')).toContainText('Приёмочная группа 2')
+
+    // Resume files are stored on the server: the owner sees and downloads what a curator uploaded.
+    await tab(second, 'Обзор').click()
+    const filesPanel = second.getByRole('region', { name: 'Файлы ученика' })
+    await filesPanel.getByLabel('Тег файла').fill('UX')
+    const uploaded = second.waitForResponse(response => /\/api\/v1\/students\/[^/]+\/files\?/.test(response.url()) && response.request().method() === 'POST')
+    await filesPanel.getByLabel('Выбрать файлы').setInputFiles({ name: 'Резюме ученика.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nsynthetic resume') })
+    const resume = await (await uploaded).json()
+    await expect(filesPanel.getByRole('link', { name: 'Резюме ученика.pdf', exact: true })).toBeVisible()
+    await expect(filesPanel).toContainText('Резюме · UX')
+    await filesPanel.getByLabel('Выбрать файлы').setInputFiles({ name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') })
+    await expect(filesPanel.getByRole('alert')).toContainText('Подходят PDF')
+    const ownerDownload = await owner.request.get(`https://localhost:8443/api/v1/student-files/${resume.id}/content`)
+    expect(ownerDownload.status()).toBe(200)
+    expect((await ownerDownload.body()).toString()).toBe('%PDF-1.7\nsynthetic resume')
+
+    // Free tasks for Anya: only the owner moves statuses; decline needs a reason; the author can cancel.
+    const createRequest = async (page, title, description) => {
+      await navButton(page, 'Задачи Ани').click()
+      await tab(page, 'Задачи').click()
+      await button(page, 'Новая задача').click()
+      const form = page.getByRole('dialog', { name: 'Новая задача для Ани' })
+      await form.getByLabel('Название').fill(title)
+      await form.getByLabel('Описание').fill(description)
+      const created = page.waitForResponse(response => response.url().endsWith('/api/v1/owner-requests') && response.request().method() === 'POST')
+      await button(form, 'Поставить задачу').click()
+      expect((await created).status()).toBe(201)
+      return page.getByRole('dialog', { name: title })
+    }
+    let card = await createRequest(second, 'Перевести ученика в другую группу', 'Ученик просит перейти в вечерний поток')
+    await card.getByLabel('Комментарий').fill('Поток Елисея подходит по времени')
+    await button(card, 'Комментировать').click()
+    await expect(card.getByText('Поток Елисея подходит по времени')).toBeVisible()
+    await button(card, 'Закрыть').click()
+
+    await owner.reload()
+    await navButton(owner, 'Задачи Ани').click()
+    await expect(tab(owner, 'Задачи')).toHaveAttribute('aria-selected', 'true')
+    await owner.getByRole('button', { name: /Перевести ученика в другую группу/ }).click()
+    card = owner.getByRole('dialog', { name: 'Перевести ученика в другую группу' })
+    await expect(card.getByText('Поток Елисея подходит по времени')).toBeVisible()
+    await button(card, 'Отклонить').click()
+    await expect(button(card, 'Отклонить')).toBeDisabled()
+    await card.getByLabel('Почему отклоняете').fill('Вечерний поток заполнен')
+    await button(card, 'Отклонить').click()
+    await expect(card.getByText('Почему отклонена')).toBeVisible()
+    await expect(card.getByText('Новая → Отклонена')).toBeVisible()
+    await button(card, 'Закрыть').click()
+
+    await second.reload()
+    await navButton(second, 'Задачи Ани').click()
+    await tab(second, 'Задачи').click()
+    await tab(second, 'Закрытые').click()
+    await second.getByRole('button', { name: /Перевести ученика в другую группу/ }).click()
+    card = second.getByRole('dialog', { name: 'Перевести ученика в другую группу' })
+    await expect(card.getByText('Вечерний поток заполнен')).toBeVisible()
+    await expect(button(card, 'Взять в работу')).toHaveCount(0)
+    await button(card, 'Закрыть').click()
+
+    card = await createRequest(second, 'Созвон с учеником', 'Ученик просит личный разговор')
+    await button(card, 'Отменить задачу').click()
+    await expect(card.getByText('Новая → Отменена')).toBeVisible()
+    await button(card, 'Вернуть в работу Ане').click()
+    await expect(card.getByText('Отменена → Новая')).toBeVisible()
+    await button(card, 'Закрыть').click()
+    const firstSession = await curator.request.get('https://localhost:8443/api/v1/owner-requests')
+    expect((await firstSession.json()).items).toEqual([])
+
+    await owner.reload()
+    await navButton(owner, 'Задачи Ани').click()
+    await owner.getByRole('button', { name: /Созвон с учеником/ }).click()
+    card = owner.getByRole('dialog', { name: 'Созвон с учеником' })
+    await button(card, 'Взять в работу').click()
+    await expect(card.getByText('Новая → В работе')).toBeVisible()
+    await button(card, 'Готово').click()
+    await card.getByLabel('Ответ для куратора (необязательно)').fill('Созвон в четверг')
+    await button(card, 'Готово').click()
+    await expect(card.getByText('Ответ Ани')).toBeVisible()
+    await button(card, 'Закрыть').click()
 
     await button(owner, 'Промпты').click()
     await button(owner, 'Загрузить промпты').click()
