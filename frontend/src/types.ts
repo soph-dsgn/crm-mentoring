@@ -24,7 +24,7 @@ export interface Student {
   background: string; experience: string; strengths: string; growthAreas: string;
   difficulties: string; expectations: string; personalNotes: string;
   pointA: string; pointB: string; notes: string; strategyUpdatedAt: string; createdAt: string;
-  serverBacked?: boolean; userId?: string | null; createdBy?: string | null; archivedAt?: string; updatedAt?: string; version?: number
+  serverBacked?: boolean; detailLoaded?: boolean; userId?: string | null; createdBy?: string | null; archivedAt?: string; updatedAt?: string; version?: number
 }
 export interface StrategyTask {
   id: string; studentId: string; title: string; description: string; stage: Stage; status: TaskStatus; owner: Owner;

@@ -39,7 +39,11 @@ export function useServerGroupsStudents(identityKey: string) {
       const loadedGroups = filterFulfilledSources(nextGroups, rosterResults)
       if (startedAt === mutations.current) {
         setGroups(loadedGroups)
-        setStudents(nextStudents)
+        // A summary must not erase a loaded profile (photo, notes) of a student that did not change.
+        setStudents(current => nextStudents.map(next => {
+          const known = current.find(item => item.id === next.id)
+          return known?.detailLoaded && known.version === next.version ? { ...known, groupId: next.groupId, name: next.name, stage: next.stage, archivedAt: next.archivedAt } : next
+        }))
       }
       setPartialErrorCount(rosterPages.errors.length + (unassignedResult ? 0 : 1))
       setStatus('ready')

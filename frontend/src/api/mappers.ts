@@ -39,6 +39,8 @@ export function studentFromApi(student: StudentSummary | StudentRead): Student {
     // Older profiles kept one portfolio and one resume in links; show them as documents.
     documents: detail.documents?.length ? detail.documents : (['portfolio', 'resume'] as const).filter(kind => detail.links?.[kind]).map(kind => ({ kind, url: detail.links?.[kind] ?? '', tag: '' })),
     photo: detail.photo ?? '',
+    // Lists carry a summary without photo and profile fields; only a full read is a detail.
+    detailLoaded: 'photo' in student,
     avatarIndex: detail.avatar_index ?? -1,
     stage: student.stage,
     stageKnown: detail.stage_known ?? undefined,
