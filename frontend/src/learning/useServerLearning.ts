@@ -3,6 +3,7 @@ import type { HomeworkCreateRequest, HomeworkRead, HomeworkTransitionRequest, Ho
 import { homeworksApi } from '../api/homeworks'
 import { ApiError } from '../api/http'
 import { meetingsApi } from '../api/meetings'
+import { loadWorkspace, type WorkspaceStudentBundle } from '../api/workspace'
 import type { Homework, Meeting, Student } from '../types'
 import { homeworkFromApi, meetingFromApi } from './learningState'
 
@@ -48,7 +49,8 @@ export function useServerLearning(identityKey:string,students:Student[],strategi
     const snapshot=new Map(touched.current)
     setMeetingState(current=>current.status==='ready'?current:loadingState())
     const current=sourcesRef.current
-    const results=await Promise.allSettled(current.students.map(student=>allMeetings(student.id,signal)))
+    const workspace=await loadWorkspace().catch(()=>new Map<string,WorkspaceStudentBundle>())
+    const results=await Promise.allSettled(current.students.map(student=>{const wire=workspace.get(student.id);return wire?Promise.resolve(wire.meetings):allMeetings(student.id,signal)}))
     if(signal?.aborted)return
     const updates=new Map<string,Meeting[]>();const errors=new Map<string,unknown>()
     results.forEach((result,index)=>{const studentId=current.students[index].id;if(result.status==='fulfilled')updates.set(studentId,result.value.map(meetingFromApi));else{errors.set(studentId,result.reason);if(shouldEvictLearningRecords(result.reason))updates.set(studentId,[])}})
@@ -60,7 +62,8 @@ export function useServerLearning(identityKey:string,students:Student[],strategi
     const snapshot=new Map(touched.current)
     setHomeworkState(current=>current.status==='ready'?current:loadingState())
     const current=sourcesRef.current
-    const results=await Promise.allSettled(current.students.map(async student=>{const strategy=current.strategies[student.id];return strategy?(await allHomeworks(strategy.id,signal)).map(item=>homeworkFromApi(item,student.id)):[]}))
+    const workspace=await loadWorkspace().catch(()=>new Map<string,WorkspaceStudentBundle>())
+    const results=await Promise.allSettled(current.students.map(async student=>{const wire=workspace.get(student.id);if(wire)return wire.homeworks.map(item=>homeworkFromApi(item,student.id));const strategy=current.strategies[student.id];return strategy?(await allHomeworks(strategy.id,signal)).map(item=>homeworkFromApi(item,student.id)):[]}))
     if(signal?.aborted)return
     const updates=new Map<string,Homework[]>();const errors=new Map<string,unknown>()
     results.forEach((result,index)=>{const studentId=current.students[index].id;if(result.status==='fulfilled')updates.set(studentId,result.value);else{errors.set(studentId,result.reason);if(shouldEvictLearningRecords(result.reason))updates.set(studentId,[])}})

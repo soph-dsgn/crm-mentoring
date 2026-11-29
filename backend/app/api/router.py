@@ -14,6 +14,7 @@ from app.api.routes.strategies import router as strategies_router
 from app.api.routes.strategy_imports import router as strategy_imports_router
 from app.api.routes.student_files import router as student_files_router
 from app.api.routes.students import router as students_router
+from app.api.routes.workspace import router as workspace_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
@@ -27,6 +28,7 @@ api_router.include_router(meetings_router)
 api_router.include_router(homeworks_router)
 api_router.include_router(owner_requests_router)
 api_router.include_router(student_files_router)
+api_router.include_router(workspace_router)
 api_router.include_router(imports_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(knowledge_imports_router)

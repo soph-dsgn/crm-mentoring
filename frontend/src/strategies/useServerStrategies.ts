@@ -3,6 +3,7 @@ import type { ApprovalRead, StrategyRead, StrategyTaskRead, TaskHistoryRead } fr
 import { ApiError } from '../api/http'
 import { strategiesApi } from '../api/strategies'
 import { partitionSettled } from '../api/settled'
+import { loadWorkspace, type WorkspaceStudentBundle } from '../api/workspace'
 import type { ApprovalStatus, StrategySection, StrategyTask, Student, StudyStatus } from '../types'
 import { historyFromApi, sectionFromApi, taskFromApi } from './strategyState'
 
@@ -49,6 +50,16 @@ async function loadStudentBundle(student: Student, signal?: AbortSignal): Promis
   }
 }
 
+function bundleFromWorkspace(student: Student, wire: WorkspaceStudentBundle): StudentStrategyBundle {
+  const approvals = new Map(wire.approvals.map(item => [item.task_id, item]))
+  return {
+    strategy: wire.strategy,
+    sections: wire.sections.map(section => sectionFromApi(section, student.id)),
+    tasks: wire.tasks.map(task => taskFromApi(task, student.id, approvals.get(task.id), student.stage)),
+    partialErrorCount: 0,
+  }
+}
+
 export function useServerStrategies(identityKey: string, students: Student[]) {
   const [strategies, setStrategies] = useState<Record<string, StrategyRead | null>>({})
   const [sections, setSections] = useState<StrategySection[]>([])
@@ -84,7 +95,12 @@ export function useServerStrategies(identityKey: string, students: Student[]) {
     setError(null)
     try {
       const currentStudents = studentsRef.current
-      const bundleResults = await Promise.allSettled(currentStudents.map(student => loadStudentBundle(student, signal)))
+      // One paged bulk read; a student created after it started falls back to the single reads.
+      const workspace = await loadWorkspace().catch(() => new Map<string, WorkspaceStudentBundle>())
+      const bundleResults = await Promise.allSettled(currentStudents.map(student => {
+        const wire = workspace.get(student.id)
+        return wire ? Promise.resolve(bundleFromWorkspace(student, wire)) : loadStudentBundle(student, signal)
+      }))
       if (signal?.aborted || sequence !== loadSequence.current) return
       const preserve = new Set(currentStudents.filter(student =>
         revisions.get(student.id) !== studentRevisions.current.get(student.id),
