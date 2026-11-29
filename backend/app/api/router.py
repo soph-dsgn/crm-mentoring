@@ -9,6 +9,7 @@ from app.api.routes.imports import router as imports_router
 from app.api.routes.knowledge import router as knowledge_router
 from app.api.routes.knowledge_imports import router as knowledge_imports_router
 from app.api.routes.meetings import router as meetings_router
+from app.api.routes.notifications import router as notifications_router
 from app.api.routes.owner_requests import router as owner_requests_router
 from app.api.routes.strategies import router as strategies_router
 from app.api.routes.strategy_imports import router as strategy_imports_router
@@ -29,6 +30,7 @@ api_router.include_router(homeworks_router)
 api_router.include_router(owner_requests_router)
 api_router.include_router(student_files_router)
 api_router.include_router(workspace_router)
+api_router.include_router(notifications_router)
 api_router.include_router(imports_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(knowledge_imports_router)

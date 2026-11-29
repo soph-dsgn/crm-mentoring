@@ -292,3 +292,22 @@ html { scrollbar-gutter:stable; }
 .student-files-name a { overflow:hidden; color:var(--ui-text); font-size:14px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
 .student-files-name small { color:var(--ui-muted); font-size:12px; }
 .student-files-empty { margin:0; color:var(--ui-muted); font-size:14px; }
+
+/* Notifications bell and panel */
+.notifications { position:relative; }
+.notifications-trigger { position:relative; }
+.notifications-count { position:absolute; top:-3px; right:-4px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#e5484d; color:#fff; font-size:10px; font-style:normal; font-weight:700; line-height:17px; text-align:center; }
+.notifications-panel { position:absolute; right:0; top:calc(100% + 8px); z-index:40; width:min(380px, calc(100vw - 24px)); max-height:min(520px, calc(100dvh - 110px)); overflow:auto; padding:6px; border-radius:14px; background:#fff; box-shadow:0 18px 50px rgba(15,23,42,.16); }
+.notifications-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 10px 6px; }
+.notifications-head strong { font-size:14px; }
+.notifications-head button { display:flex; align-items:center; gap:6px; padding:4px 8px; border:0; border-radius:8px; background:transparent; color:var(--ui-muted); font-size:12px; }
+.notifications-head button:hover { background:#f3f4f7; color:#222; }
+.notifications-panel ul { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
+.notifications-panel li button { position:relative; display:grid; gap:3px; width:100%; padding:10px 12px 10px 22px; border:0; border-radius:10px; background:transparent; color:#2b3039; text-align:left; font:inherit; }
+.notifications-panel li button:hover, .notifications-panel li button:focus-visible { background:#f3f4f7; }
+.notifications-panel li button.unread::before { content:""; position:absolute; left:9px; top:16px; width:6px; height:6px; border-radius:50%; background:#3b6ef5; }
+.notifications-panel li button.unread .notifications-text { font-weight:600; }
+.notifications-text { font-size:13px; line-height:18px; overflow-wrap:anywhere; }
+.notifications-note { overflow:hidden; color:#555b66; font-size:12px; line-height:16px; text-overflow:ellipsis; white-space:nowrap; }
+.notifications-panel small { color:var(--ui-muted); font-size:11px; }
+.notifications-empty { margin:0; padding:14px 12px 16px; color:var(--ui-muted); font-size:13px; line-height:18px; }

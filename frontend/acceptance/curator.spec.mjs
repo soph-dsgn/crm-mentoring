@@ -478,11 +478,10 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(card.getByText('Новая → Отклонена')).toBeVisible()
     await button(card, 'Закрыть').click()
 
+    // The curator learns about the decision from the bell and lands right on the request.
     await second.reload()
-    await navButton(second, 'Задачи Ани').click()
-    await tab(second, 'Задачи').click()
-    await tab(second, 'Закрытые').click()
-    await second.getByRole('button', { name: /Перевести ученика в другую группу/ }).click()
+    await second.getByRole('button', { name: /^Уведомления, непрочитанных: \d+/ }).click()
+    await second.getByRole('dialog', { name: 'Уведомления' }).getByRole('button', { name: /«Перевести ученика в другую группу»: отклонена/ }).click()
     card = second.getByRole('dialog', { name: 'Перевести ученика в другую группу' })
     await expect(card.getByText('Вечерний поток заполнен')).toBeVisible()
     await expect(button(card, 'Взять в работу')).toHaveCount(0)
@@ -498,8 +497,10 @@ test('HTTPS release supports curator learning and independent sessions', async (
     expect((await firstSession.json()).items).toEqual([])
 
     await owner.reload()
-    await navButton(owner, 'Задачи Ани').click()
-    await owner.getByRole('button', { name: /Созвон с учеником/ }).click()
+    await owner.getByRole('button', { name: /^Уведомления, непрочитанных: \d+/ }).click()
+    const ownerInbox = owner.getByRole('dialog', { name: 'Уведомления' })
+    await expect(ownerInbox.getByRole('button', { name: /комментарий к «Перевести ученика в другую группу»/ })).toBeVisible()
+    await ownerInbox.getByRole('button', { name: /новая задача — «Созвон с учеником»/ }).click()
     card = owner.getByRole('dialog', { name: 'Созвон с учеником' })
     await button(card, 'Взять в работу').click()
     await expect(card.getByText('Новая → В работе')).toBeVisible()

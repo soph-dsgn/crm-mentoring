@@ -49,6 +49,7 @@ def test_initial_migration_upgrade_and_downgrade_clean_sqlite(tmp_path: Path) ->
             "legacy_id_mappings",
             "login_attempts",
             "meetings",
+            "notifications",
             "owner_request_activity",
             "owner_requests",
             "strategies",

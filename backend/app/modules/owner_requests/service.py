@@ -13,6 +13,8 @@ from app.api.pagination import decode_cursor, encode_cursor
 from app.modules.auth.authorization import is_owner
 from app.modules.auth.dependencies import utc_now
 from app.modules.groups.models import Group
+from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.service import notify, owner_ids
 from app.modules.owner_requests.models import (
     CLOSED_STATUSES,
     OwnerRequest,
@@ -158,7 +160,30 @@ def create_request(database: Session, actor: User, payload: OwnerRequestCreate) 
         target_group_id=item.group_id,
         details={"request_id": item.id},
     )
+    _notify(database, actor, item, NotificationKind.OWNER_REQUEST_CREATED)
     return item
+
+
+def _notify(
+    database: Session,
+    actor: User,
+    item: OwnerRequest,
+    kind: NotificationKind,
+    details: dict[str, object] | None = None,
+) -> None:
+    # The author hears from the owner; the owner hears from the author.
+    recipients = owner_ids(database) if actor.id == item.author_user_id else [item.author_user_id]
+    notify(
+        database,
+        recipients,
+        actor=actor,
+        kind=kind,
+        target_type=NotificationTarget.OWNER_REQUEST,
+        target_id=item.id,
+        title=item.title,
+        student_id=item.student_id,
+        details=details,
+    )
 
 
 def update_request(
@@ -249,6 +274,17 @@ def transition_request(
         target_group_id=item.group_id,
         details={"request_id": item.id, "from": previous.value, "to": payload.status.value},
     )
+    _notify(
+        database,
+        actor,
+        item,
+        NotificationKind.OWNER_REQUEST_STATUS,
+        {
+            "from": previous.value,
+            "to": payload.status.value,
+            **({"comment": comment[:200]} if comment else {}),
+        },
+    )
     return item
 
 
@@ -272,5 +308,8 @@ def add_comment(
         action=AuditAction.OWNER_REQUEST_COMMENTED,
         target_group_id=item.group_id,
         details={"request_id": item.id, "activity_id": entry.id},
+    )
+    _notify(
+        database, actor, item, NotificationKind.OWNER_REQUEST_COMMENT, {"body": payload.body[:200]}
     )
     return entry

@@ -40,7 +40,10 @@ function dueState(item: OwnerRequestRead): string {
   return item.due_date < today() ? 'overdue' : item.due_date === today() ? 'today' : ''
 }
 
-export default function OwnerRequestsPanel({ data, requests, currentUserId, isOwner, onStudent }: {
+export default function OwnerRequestsPanel({ data, requests, currentUserId, isOwner, onStudent, focusId = null, onFocused }: {
+  /** A request to open right away, e.g. from a notification; opened once it is in the list. */
+  focusId?: string | null
+  onFocused?: () => void
   data: AppData
   requests: Requests
   currentUserId: string
@@ -53,6 +56,10 @@ export default function OwnerRequestsPanel({ data, requests, currentUserId, isOw
   const [draft, setDraft] = useState<{ item: OwnerRequestRead | null; values: OwnerRequestInput } | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const opened = requests.items.find(item => item.id === openId) ?? null
+  useEffect(() => {
+    if (!focusId || !requests.items.some(item => item.id === focusId)) return
+    setOpenId(focusId); setFilter('all'); onFocused?.()
+  }, [focusId, onFocused, requests.items])
 
   const authors = useMemo(() => [...new Map(requests.items.map(item => [item.author_user_id, item.author_name])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'ru')), [requests.items])
   const normalized = query.trim().toLocaleLowerCase('ru-RU')

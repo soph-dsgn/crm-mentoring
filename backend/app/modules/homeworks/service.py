@@ -12,6 +12,8 @@ from app.modules.auth.authorization import student_write_condition
 from app.modules.auth.dependencies import utc_now
 from app.modules.homeworks.models import Homework, HomeworkHistory, HomeworkItem, HomeworkStatus
 from app.modules.homeworks.schemas import HomeworkCreate, HomeworkTransition, HomeworkUpdate
+from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.service import notify, responsible_curator_id, student_of_strategy
 from app.modules.strategies.models import (
     ReviewStatus,
     Strategy,
@@ -441,6 +443,19 @@ def transition_homework(
             "to": payload.status.value,
         },
     )
+    if payload.status is HomeworkStatus.SUBMITTED:
+        student = student_of_strategy(database, homework.strategy_id)
+        if student is not None:
+            notify(
+                database,
+                [responsible_curator_id(database, student)],
+                actor=actor,
+                kind=NotificationKind.HOMEWORK_SUBMITTED,
+                target_type=NotificationTarget.HOMEWORK,
+                target_id=homework.id,
+                title=homework.title,
+                student_id=student.id,
+            )
     database.flush()
     database.expire_all()
     return _load_homework(database, homework.id)

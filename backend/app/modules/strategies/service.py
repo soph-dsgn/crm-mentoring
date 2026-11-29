@@ -17,6 +17,13 @@ from app.modules.auth.authorization import (
 from app.modules.auth.dependencies import utc_now
 from app.modules.groups.models import Group
 from app.modules.legacy_io.models import LegacyIdMapping
+from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.service import (
+    notify,
+    owner_ids,
+    responsible_curator_id,
+    student_of_strategy,
+)
 from app.modules.strategies.models import (
     AnyaApproval,
     ApprovalStatus,
@@ -800,6 +807,17 @@ def create_approval(
         target_group_id=_group_id(database, task.strategy_id),
         details={"task_id": task.id, "approval_id": approval.id},
     )
+    notify(
+        database,
+        owner_ids(database),
+        actor=actor,
+        kind=NotificationKind.APPROVAL_SENT,
+        target_type=NotificationTarget.TASK,
+        target_id=task.id,
+        title=task.title,
+        student_id=strategy.student_id,
+        details={"comment": payload.comment[:200]} if payload.comment else {},
+    )
     return approval
 
 
@@ -885,4 +903,35 @@ def transition_approval(
         target_group_id=_group_id(database, task.strategy_id),
         details={"task_id": task.id, "from": previous.value, "to": payload.status.value},
     )
+    _notify_approval_change(database, actor, task, payload)
     return approval
+
+
+def _notify_approval_change(
+    database: Session, actor: User, task: StrategyTask, payload: ApprovalTransition
+) -> None:
+    student = student_of_strategy(database, task.strategy_id)
+    comment = {"comment": payload.comment[:200]} if payload.comment else {}
+    common = {
+        "actor": actor,
+        "target_type": NotificationTarget.TASK,
+        "target_id": task.id,
+        "title": task.title,
+        "student_id": student.id if student else None,
+    }
+    if payload.status is ApprovalStatus.SENT:
+        notify(
+            database,
+            owner_ids(database),
+            kind=NotificationKind.APPROVAL_SENT,
+            details={"resubmitted": True, **comment},
+            **common,
+        )
+    elif payload.status in (ApprovalStatus.REVISION, ApprovalStatus.APPROVED) and student:
+        notify(
+            database,
+            [responsible_curator_id(database, student)],
+            kind=NotificationKind.APPROVAL_DECIDED,
+            details={"status": payload.status.value, **comment},
+            **common,
+        )
