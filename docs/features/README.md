@@ -32,6 +32,7 @@
 | [notion-import.md](notion-import.md) | Импорт стратегии из PDF-экспорта Notion | Готово |
 | [anya-approvals.md](anya-approvals.md) | Согласование задач стратегии с Аней | Готово |
 | [owner-requests.md](owner-requests.md) | Свободные задачи для Ани от кураторов | Новое в 1.1.0 |
+| [notifications.md](notifications.md) | Колокольчик: ответы Ани, сданные ДЗ, задачи для Ани | Новое в 1.2.0 |
 | [meetings.md](meetings.md) | Встречи с учеником | Готово |
 | [homeworks.md](homeworks.md) | Домашние задания и проверка | Готово |
 | [knowledge-base.md](knowledge-base.md) | Промпты и база знаний | Готово |
