@@ -1,4 +1,4 @@
-export type Stage = 'start' | 'portfolio' | 'search'
+export type Stage = 'start' | 'training' | 'portfolio' | 'search'
 export type TaskStatus = 'backlog' | 'progress' | 'done'
 export type StudyStatus = 'not_started' | 'in_progress' | 'hold' | 'done'
 export type ReviewStatus = 'none' | 'pending' | 'revision' | 'accepted'

@@ -12,7 +12,7 @@ from tests.test_groups_students_api import (
     business_api as business_api,  # noqa: F401  (pytest fixture)
 )
 
-BASE_STAGES = ["01 Введение", "02 Тренировки", "03 Портфолио", "04 Отклики"]
+BASE_STAGES = ["01 Введение", "02 Практика", "03 Портфолио", "04 Отклики"]
 
 
 def test_new_student_gets_base_strategy_stages(business_api) -> None:
@@ -140,3 +140,27 @@ def test_responses_table_link_is_saved_and_cleared(business_api) -> None:
         headers=headers,
     )
     assert invalid.status_code == 422
+
+
+def test_every_programme_stage_can_be_chosen(business_api) -> None:
+    client, factory = business_api
+    curator = add_user(client, factory, "curator")
+    group = add_group(factory, curator)
+    headers = authenticate(client, curator.login)
+    student = client.post(
+        f"/api/v1/groups/{group.id}/students", json={"name": "Синтетическая"}, headers=headers
+    ).json()
+    url = f"/api/v1/students/{student['id']}"
+    version = student["version"]
+
+    for stage in ("training", "portfolio", "search", "start"):
+        response = client.patch(
+            url, json={"expected_version": version, "stage": stage}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["stage"] == stage
+        version = response.json()["version"]
+    unknown = client.patch(
+        url, json={"expected_version": version, "stage": "offer"}, headers=headers
+    )
+    assert unknown.status_code == 422

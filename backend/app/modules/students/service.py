@@ -56,7 +56,7 @@ def _lock_group_for_student_creation(database: Session, actor: User, group: Grou
         raise _conflict("group_changed", "Group is archived or its curator assignment changed")
 
 
-BASE_STAGE_TITLES = ("01 Введение", "02 Тренировки", "03 Портфолио", "04 Отклики")
+BASE_STAGE_TITLES = ("01 Введение", "02 Практика", "03 Портфолио", "04 Отклики")
 
 
 def create_student(

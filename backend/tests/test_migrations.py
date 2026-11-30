@@ -1255,3 +1255,44 @@ def test_owner_request_activity_is_append_only(tmp_path: Path) -> None:
         assert "owner_requests" not in inspect(engine).get_table_names()
     finally:
         engine.dispose()
+
+
+def test_training_stage_migration_renames_base_section_only(tmp_path: Path) -> None:
+    database_url = f"sqlite+pysqlite:///{(tmp_path / 'stages.db').as_posix()}"
+    config = alembic_config(database_url)
+    command.upgrade(config, "20261202_0017")
+    engine = build_engine(database_url)
+    try:
+        with engine.begin() as connection:
+            _seed_task(connection, archived=False)
+            connection.execute(
+                text(
+                    "INSERT INTO strategy_sections (id, strategy_id, title, position) VALUES "
+                    "('base', 'st1', '02 Тренировки', 1), ('own', 'st1', 'Мои тренировки', 2)"
+                )
+            )
+        command.upgrade(config, "20261201_0018")
+        with engine.begin() as connection:
+            titles = dict(
+                connection.execute(
+                    text("SELECT id, title FROM strategy_sections WHERE id IN ('base', 'own')")
+                ).all()
+            )
+            assert titles == {"base": "02 Практика", "own": "Мои тренировки"}
+            connection.execute(text("UPDATE students SET stage = 'training' WHERE id = 's1'"))
+        with pytest.raises(RuntimeError, match="training"):
+            command.downgrade(config, "20261202_0017")
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE students SET stage = 'start' WHERE id = 's1'"))
+        command.downgrade(config, "20261202_0017")
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    text("SELECT title FROM strategy_sections WHERE id = 'base'")
+                ).scalar_one()
+                == "02 Тренировки"
+            )
+            with pytest.raises(IntegrityError):
+                connection.execute(text("UPDATE students SET stage = 'training' WHERE id = 's1'"))
+    finally:
+        engine.dispose()

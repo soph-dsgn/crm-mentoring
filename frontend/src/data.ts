@@ -1,8 +1,10 @@
 import type { AppData, ApprovalStatus, Group, GroupStatus, Homework, Meeting, Stage, StrategySection, StrategyTask, Student, TaskStatus } from './types'
 
 export const STAGES: { id: Stage; label: string; number: string }[] = [
-  { id: 'start', label: 'Начало', number: '01' }, { id: 'portfolio', label: 'Портфолио', number: '02' }, { id: 'search', label: 'Отклики', number: '03' },
+  { id: 'start', label: 'Введение', number: '01' }, { id: 'training', label: 'Практика', number: '02' }, { id: 'portfolio', label: 'Портфолио', number: '03' }, { id: 'search', label: 'Отклики', number: '04' },
 ]
+/** «01. Введение» — the stage as curators see it everywhere. */
+export const stageLabel = (stage: Stage | undefined) => { const item = STAGES.find(entry => entry.id === stage); return item ? `${item.number}. ${item.label}` : '' }
 export const STATUS = { backlog: 'Бэклог', progress: 'В работе', done: 'Готово' } as const
 export const TASK_PRIORITY = { '': 'Без приоритета', low: 'Минимальный', medium: 'Средний', high: '🔥 Высокий' } as const
 export const POSITIONS = { product_ux_ui: 'Product & UX/UI', graphic_designer: 'Graphic designer', project_manager: 'Project Manager' } as const
