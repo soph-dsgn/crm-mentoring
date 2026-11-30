@@ -92,7 +92,7 @@ export type StudentSummary = {
   id: string
   group_id: string | null
   name: string
-  stage: 'start' | 'portfolio' | 'search'
+  stage: 'start' | 'training' | 'portfolio' | 'search'
   birth_date?: string | null
   archived_at: string | null
   updated_at: string

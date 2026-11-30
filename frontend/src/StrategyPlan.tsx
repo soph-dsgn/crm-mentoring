@@ -3,7 +3,7 @@ import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CaretDownIcon as Ch
 import Select from './Select'
 import TaskCard from './TaskCard'
 import { copyText } from './clipboard'
-import { APPROVAL_STATUS, homeworkDescription, homeworkText, REVIEW_STATUS, STUDY_STATUS, taskColumn } from './data'
+import { APPROVAL_STATUS, homeworkDescription, homeworkText, REVIEW_STATUS, STUDY_STATUS, taskColumn, stageLabel } from './data'
 import type { Homework, StrategySection, StrategyTask, Student, StudyStatus } from './types'
 import { DeleteConfirmDialog, Dialog, InputDialog, NoticeDialog } from './Dialogs'
 import { strategyErrorMessage, studyStatusOptions } from './strategies/strategyState'
@@ -118,7 +118,7 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
 
   return <div className="study-plan">
     <div className="study-plan-head">
-      <div className="study-plan-identity"><div><h2>Индивидуальная стратегия</h2><p>{student.stageKnown===false?'Этап не указан':student.stage==='start'?'Начало':student.stage==='portfolio'?'Портфолио':'Отклики'}</p></div></div>
+      <div className="study-plan-identity"><div><h2>Индивидуальная стратегия</h2><p>{student.stageKnown===false?'Этап не указан':stageLabel(student.stage)}</p></div></div>
       {selected.length>0&&<button className="btn dark" disabled={draftPending} onClick={()=>void generate()}>{draftPending?'Создаём черновик…':`Сформировать ДЗ · ${selected.length}`}</button>}
     </div>
     {sourceFile&&<p className="study-source">Исходный PDF хранится у оператора</p>}

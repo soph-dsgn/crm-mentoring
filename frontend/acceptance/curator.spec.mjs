@@ -252,7 +252,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(heading(curator, learner)).toBeVisible()
     expect(await curator.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)).toBe(true)
     // A new student starts with the four programme stages.
-    await expect(curator.locator('.study-section-toggle strong')).toHaveText(['01 Введение', '02 Тренировки', '03 Портфолио', '04 Отклики'])
+    await expect(curator.locator('.study-section-toggle strong')).toHaveText(['01 Введение', '02 Практика', '03 Портфолио', '04 Отклики'])
     const quickAdd = curator.getByRole('textbox', { name: 'Новые задачи в разделе 01 Введение' })
     await expect(quickAdd).toBeFocused()
     await quickAdd.fill('Знакомство с программой')
