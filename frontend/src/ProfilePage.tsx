@@ -57,6 +57,7 @@ export default function ProfilePage({ quickFillKey=0, onQuickAdd, filesPanel, da
   const profileLinks=[
     ...(student.documents??[]).map((item,index)=>({key:`${item.kind}-${index}`,label:`${item.kind==='portfolio'?'Портфолио':'Резюме'}${item.tag?` · ${item.tag}`:''}`,url:safeExternalUrl(item.url)})),
     {key:'telegram',label:'Telegram',url:safeExternalUrl(student.links.telegram)},
+    {key:'responses',label:'Таблица откликов',url:safeExternalUrl(student.links.responses)},
     ...(['figma','notion'] as const).map(key=>({key,label:key==='figma'?'Figma':'Notion',url:safeExternalUrl(student.links[key])})),
   ].filter((link):link is {key:string;label:string;url:string}=>Boolean(link.url))
   const about = [

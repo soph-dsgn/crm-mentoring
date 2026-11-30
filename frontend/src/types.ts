@@ -20,7 +20,7 @@ export interface Student {
   id: string; groupId: string; name: string; age: number | null; photo: string; avatarIndex: number;
   birthDate?: string; positions?: Position[]; documents?: StudentDocument[];
   stage: Stage; stageKnown?: boolean; startsAt: string; level: string; desiredPosition: string; careerGoal: string;
-  links: { figma: string; portfolio: string; resume: string; telegram: string; notion: string };
+  links: { figma: string; portfolio: string; resume: string; telegram: string; notion: string; responses: string };
   background: string; experience: string; strengths: string; growthAreas: string;
   difficulties: string; expectations: string; personalNotes: string;
   pointA: string; pointB: string; notes: string; strategyUpdatedAt: string; createdAt: string;

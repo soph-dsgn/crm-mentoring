@@ -110,3 +110,33 @@ def test_user_photo_is_editable_by_self(business_api) -> None:
     assert bad.status_code == 422
     cleared = client.patch("/api/v1/auth/me", json={"photo": ""}, headers=headers)
     assert cleared.json()["photo"] == ""
+
+
+def test_responses_table_link_is_saved_and_cleared(business_api) -> None:
+    client, factory = business_api
+    curator = add_user(client, factory, "curator")
+    group = add_group(factory, curator)
+    headers = authenticate(client, curator.login)
+    table = "https://docs.google.com/spreadsheets/d/synthetic/edit"
+    created = client.post(
+        f"/api/v1/groups/{group.id}/students",
+        json={"name": "Синтетическая", "links": {"responses": table}},
+        headers=headers,
+    ).json()
+    assert created["links"]["responses"] == table
+
+    url = f"/api/v1/students/{created['id']}"
+    cleared = client.patch(
+        url,
+        json={"expected_version": created["version"], "links": {"responses": None}},
+        headers=headers,
+    )
+
+    assert cleared.status_code == 200, cleared.text
+    assert "responses" not in cleared.json()["links"]
+    invalid = client.patch(
+        url,
+        json={"expected_version": cleared.json()["version"], "links": {"responses": "не ссылка"}},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
