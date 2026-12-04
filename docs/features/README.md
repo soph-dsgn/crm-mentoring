@@ -24,7 +24,7 @@
 | [auth-and-passwords.md](auth-and-passwords.md) | Вход, сессии, временный пароль, политика паролей | Готово |
 | [accounts-and-roles.md](accounts-and-roles.md) | Кураторы, передача групп и прав владельца, аккаунты учеников | Готово |
 | [my-profile.md](my-profile.md) | «Мой профиль»: имя, фото, смена пароля | Готово |
-| [overview-and-navigation.md](overview-and-navigation.md) | Обзор, навигация, бейджи, поиск, дни рождения | Готово |
+| [overview-and-navigation.md](overview-and-navigation.md) | «Мой день», навигация, бейджи, поиск, дни рождения | Готово |
 | [groups.md](groups.md) | Группы, кураторы групп, жизненный цикл | Готово, доработано в 1.1.0 |
 | [students.md](students.md) | Два флоу добавления, профиль, ученики без группы, перевод, архив | Готово, доработано в 1.1.0 |
 | [student-files.md](student-files.md) | Файлы резюме и портфолио в профиле, хранение, аватарки | Новое в 1.1.0 |
