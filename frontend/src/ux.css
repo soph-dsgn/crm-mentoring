@@ -384,7 +384,8 @@ html { scrollbar-gutter:stable; }
 .focus-picker label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 4px; cursor: pointer; }
 .focus-picker label span { display: flex; flex-direction: column; min-width: 0; }
 .focus-picker small { color: var(--ui-muted); }
-.focus-picker .focus-count { margin-right: auto; color: var(--ui-muted); align-self: center; }
+.focus-picker-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.focus-picker .focus-count { margin-right: auto; color: var(--ui-muted); }
 .birthday-banner { margin: 0 0 16px; padding: 12px 16px; border-radius: 14px; background: rgba(235, 127, 111, .12); }
 @media (prefers-reduced-motion: reduce) { .owner-request-reactions button { transition: none; } .owner-request-reactions button:active { transform: none; } }
 /* Stage-colored avatar outline: the white border stays, a thin ring tells the stage at a glance. */

@@ -37,7 +37,7 @@ export default function FocusOfDay({ tasks, pinned, person, onTask, onSave }: {
         <input type="checkbox" checked={draft.includes(task.id)} disabled={!draft.includes(task.id) && draft.length >= LIMIT} onChange={() => toggle(task.id)}/>
         <span><strong>{task.title}</strong><small>{person(task.studentId)}</small></span>
       </label></li>)}</ul> : <p className="muted">Открытых задач нет — можно выдохнуть</p>}
-      <div className="dialog-actions"><span className="focus-count">{draft.length} из {LIMIT}</span><button type="button" className="btn secondary" disabled={pending} onClick={() => setEditing(false)}>Отмена</button><button type="button" className="btn primary" disabled={pending} onClick={() => void save()}>{pending ? 'Сохраняем…' : 'Сохранить'}</button></div>
+      <div className="focus-picker-actions"><span className="focus-count">{draft.length} из {LIMIT}</span><button type="button" className="btn secondary" disabled={pending} onClick={() => setEditing(false)}>Отмена</button><button type="button" className="btn primary" disabled={pending} onClick={() => void save()}>{pending ? 'Сохраняем…' : 'Сохранить'}</button></div>
     </div>}
   </section>
 }
