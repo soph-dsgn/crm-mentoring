@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { TeamOffers } from './api/contracts'
+import { studentsApi } from './api/students'
 import { PlusIcon as Plus } from '@phosphor-icons/react'
 import { activeTasks, APPROVAL_STATUS, approvalState, dateLabel, groupProgress, needsAnyaApproval } from './data'
 import type { AppData, Group, StrategyTask, Student } from './types'
@@ -26,7 +28,8 @@ function Panel({ title, subtitle, rows, action, limit = 4, className = '' }: { t
   </section>
 }
 
-const plural = (count: number, one: string, few: string, many: string) => `${count} ${count % 10 === 1 && count % 100 !== 11 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many}`
+const pluralWord = (count: number, one: string, few: string, many: string) => count % 10 === 1 && count % 100 !== 11 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many
+const plural = (count: number, one: string, few: string, many: string) => `${count} ${pluralWord(count, one, few, many)}`
 const studentCount = (count: number) => plural(count, 'ученик', 'ученика', 'учеников')
 const daysSince = (value: string, now: Date) => { const at = Date.parse(value); return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now.getTime() - at) / DAY_MS)) }
 const daysLabel = (days: number) => days === 0 ? 'сегодня' : plural(days, 'день', 'дня', 'дней')
@@ -38,6 +41,12 @@ function greeting(now: Date): string {
 
 export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true }: Props) {
   const [scope, setScope] = useState<'mine' | 'all'>('all')
+  const [teamOffers, setTeamOffers] = useState<TeamOffers | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    studentsApi.teamOffers(controller.signal).then(setTeamOffers).catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   const groups = isOwner && scope === 'mine' ? activeGroups.filter(group => group.curatorId === currentUserId) : activeGroups
   const studentIds = new Set(data.students.filter(s => !s.archivedAt && groups.some(g => g.id === s.groupId)).map(s => s.id))
   const tasks = activeTasks(data.tasks).filter(task => studentIds.has(task.studentId))
@@ -54,6 +63,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
     .sort((a, b) => b.days - a.days)
   const paused = tasks.filter(task => task.studyStatus === 'hold').map(task => ({ task, days: daysSince(task.updatedAt, now) })).filter(item => item.days < STALE_DAYS)
   const needsCare = attention.filter(item => studentIds.has(item.student.id))
+  const recentOffers = data.students.filter(student => student.offerOn && daysSince(student.offerOn, now) <= 30).sort((a, b) => (b.offerOn ?? '').localeCompare(a.offerOn ?? ''))
 
   const name = userName.trim().split(/\s+/)[0]
   const summary = [reviews.length && plural(reviews.length, 'работа ждёт', 'работы ждут', 'работ ждут') + ' проверки', anyaRows.length && (isOwner ? `${anyaRows.length} на согласовании` : `${anyaRows.length} по согласованиям`), quiet.length && `${quiet.length} давно без движения`].filter(Boolean).join(' · ')
@@ -67,6 +77,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
       <button onClick={onHomework}><strong>{reviews.length}</strong><span>ждут проверки</span></button>
       <div><strong>{inProgress.length}</strong><span>в работе</span></div>
       <div><strong>{quiet.length + needsCare.length}</strong><span>давно без движения</span></div>
+      {teamOffers && teamOffers.total > 0 && <div className="overview-offers"><strong>{teamOffers.total}</strong><span>{pluralWord(teamOffers.total, 'оффер', 'оффера', 'офферов')} у команды{teamOffers.last_30_days ? ` · +${teamOffers.last_30_days} за месяц` : ''}</span></div>}
       <button onClick={onAnya}><strong>{anyaRows.length}</strong><span>{isOwner ? 'ждут вашего решения' : 'по согласованиям'}</span></button>
     </div>
     <div className="overview-grid">
@@ -77,6 +88,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
         ...needsCare.map(item => ({ id: `student-${item.student.id}`, title: item.student.name, detail: [item.blockers && `${item.blockers} ${item.blockers === 1 ? 'задача заблокирована' : 'задачи заблокированы'}`, item.stale && 'стратегия давно не менялась'].filter(Boolean).join(' · '), actionLabel: 'Профиль', action: () => onStudent(item.student.id) })),
         ...quiet.map(({ task, days }) => ({ id: task.id, title: task.title, detail: `${person(task.studentId)} · без изменений ${daysLabel(days)}`, actionLabel: 'Открыть', action: () => onTask(task.id) })),
       ]}/>}
+      {recentOffers.length > 0 && <Panel className="overview-panel-offers" title={`Офферы за месяц · ${recentOffers.length} 🎉`} subtitle="Главный результат менторства — можно поздравить" rows={recentOffers.map(student => ({ id: `offer-${student.id}`, title: student.name, detail: `оффер ${dateLabel(student.offerOn ?? '')}`, actionLabel: 'Профиль', action: () => onStudent(student.id) }))}/>}
       {paused.length > 0 && <Panel title={`На паузе · ${paused.length}`} subtitle="Отложено, но не забыто" rows={paused.map(({ task }) => ({ id: task.id, title: task.title, detail: person(task.studentId), actionLabel: 'Открыть', action: () => onTask(task.id) }))}/>}
       {groups.length > 0 && <Panel className="overview-panel-groups" title={`Активные группы · ${groups.length}`} subtitle="Группы и ученики текущего обучения" rows={groups.map(g => ({ id: g.id, title: g.name, detail: `${studentCount(data.students.filter(s => !s.archivedAt && s.groupId === g.id).length)} · ${groupProgress(data, g)}% плана${isOwner && g.curatorName ? ` · ${g.curatorId === currentUserId ? 'вы' : g.curatorName}` : ''}`, actionLabel: 'Открыть группу', action: () => onGroup(g.id) }))} action={{ label: 'Все группы', run: onStrategies }} limit={6}/>}
     </div>

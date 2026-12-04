@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
@@ -91,6 +91,17 @@ def create_student(
         details={"student_id": student.id},
     )
     return student
+
+
+def team_offers(database: Session, actor: User, today: date) -> tuple[int, int]:
+    """Offers of the whole team as counts only: no names cross the curator boundary."""
+    ensure_admin(actor)
+    total = database.scalar(select(func.count()).where(Student.offer_on.is_not(None))) or 0
+    recent = (
+        database.scalar(select(func.count()).where(Student.offer_on >= today - timedelta(days=30)))
+        or 0
+    )
+    return total, recent
 
 
 def list_unassigned_students(database: Session, actor: User) -> list[Student]:

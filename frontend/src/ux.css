@@ -356,3 +356,15 @@ html { scrollbar-gutter:stable; }
 
 /* Decorative effects: one temporary canvas, never in the way of the pointer. */
 .delight-canvas { position:fixed; inset:0; width:100vw; height:100vh; z-index:1400; pointer-events:none; }
+
+/* Student milestones: portfolio ready, first response, offer */
+.student-milestones { margin-top:16px; }
+.student-milestones ol { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.student-milestones li { display:flex; align-items:center; gap:12px; }
+.milestone-mark { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; border:1.5px dashed var(--ui-line); color:#fff; font-size:13px; font-weight:700; }
+.student-milestones li.is-done .milestone-mark { border:0; background:#3d9a6a; animation:milestone-pop .35s ease-out; }
+.milestone-text { flex:1; min-width:0; display:grid; gap:2px; }
+.milestone-text strong { font-size:14px; }
+.milestone-text small { color:var(--ui-muted); font-size:12px; }
+@keyframes milestone-pop { from { transform:scale(.6); opacity:.4; } to { transform:none; opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .student-milestones li.is-done .milestone-mark { animation:none; } }

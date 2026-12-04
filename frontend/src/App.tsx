@@ -9,7 +9,7 @@ import TaskDetail from './TaskDetail'
 import TaskForm from './TaskForm'
 import { hasTechnicalUntitledTitle } from './taskPresentation'
 import { GroupForm, StudentForm, type StrategySource } from './Forms'
-import { activeTasks, addCalendarMonths, emptyData, studentTasks, taskColumn, today, uid } from './data'
+import { activeTasks, addCalendarMonths, emptyData, stageLabel, studentTasks, taskColumn, today, uid } from './data'
 import type { AppData, ApprovalStatus, Group, GroupStatus, Homework, Meeting, Stage, StrategySection, StrategyTask, Student, StudyStatus } from './types'
 import HomeworkPage from './HomeworkPage'
 import AnyaPage from './AnyaPage'
@@ -32,7 +32,7 @@ import StudentAccountPanel from './accounts/StudentAccountPanel'
 import StudentFilesPanel from './files/StudentFilesPanel'
 import { ToastRegion } from './Toasts'
 import { useToasts } from './useToasts'
-import { configureDelight } from './delight'
+import { configureDelight, confetti } from './delight'
 import { useServerGroupsStudents } from './groups/useServerGroupsStudents'
 import { canWriteGroup, canWriteStudent, groupStudentErrorMessage, serverDomainData } from './groups/groupStudentState'
 import { ApiError } from './api/http'
@@ -201,6 +201,8 @@ function App() {
       else if (item.student_id) openStudent(item.student_id, 'strategy')
     }
   }
+  // A finished stage is a small celebration; reaching «04. Отклики» gets confetti.
+  const celebrateStage=(before:Student|undefined,after:Student)=>{if(!before||before.stage===after.stage||after.stageKnown===false)return;toasts.show({title:'Этап пройден ✨',description:`${after.name} → ${stageLabel(after.stage)}`});if(after.stage==='search')confetti()}
   const patchStudent = (patch: Partial<Student>) => { if (!student) return;void serverDomain.saveStudent({...student,...patch}).catch(error=>setNotice({title:'Не удалось сохранить профиль',description:groupStudentErrorMessage(error)})) }
   const addMeeting = async (meeting: Meeting) => {try{await learningDomain.createMeeting(meeting.studentId,{date:meeting.date,title:meeting.title.trim(),summary:meeting.summary,notes:meeting.notes??''})}catch(error){throw learningUiError(error)} }
   const updateMeeting = async (meeting:Meeting) => {try{await learningDomain.updateMeeting(meeting,{date:meeting.date,title:meeting.title.trim(),summary:meeting.summary,notes:meeting.notes??''})}catch(error){throw learningUiError(error)} }
@@ -224,7 +226,7 @@ function App() {
     }
   }
 
-  const changeStudyStatus = (id:string,studyStatus:StudyStatus) => { const task=domainData.tasks.find(item=>item.id===id);if(task)void strategyDomain.changeStatus(task,studyStatus).then(()=>{if(studyStatus==='done')void serverDomain.refreshStudent(task.studentId).catch(()=>undefined)}).catch(error=>setNotice({title:'Не удалось изменить статус',description:strategyErrorMessage(error)})) }
+  const changeStudyStatus = (id:string,studyStatus:StudyStatus) => { const task=domainData.tasks.find(item=>item.id===id);if(task)void strategyDomain.changeStatus(task,studyStatus).then(()=>{if(studyStatus==='done'){const before=domainData.students.find(item=>item.id===task.studentId);void serverDomain.refreshStudent(task.studentId).then(after=>celebrateStage(before,after)).catch(()=>undefined)}}).catch(error=>setNotice({title:'Не удалось изменить статус',description:strategyErrorMessage(error)})) }
   const addSection = async (title: string) => {
     if (student) await strategyDomain.createSection(student.id,title)
   }
@@ -241,7 +243,7 @@ function App() {
     if (task) void strategyDomain.moveTask(task, sectionId).catch(error=>setNotice({title:'Не удалось переместить задачу',description:strategyErrorMessage(error)}))
   }
   const createHomework = async (taskIds: string[], title: string, text: string):Promise<string> => { if (!student || !taskIds.length) return '';try{return (await learningDomain.createHomework(student.id,{title:title.trim()||'Домашнее задание',description:text,task_ids:taskIds,links:{},due_at:null})).id}catch(error){throw learningUiError(error)} }
-  const updateHomework = async (id: string, patch: Partial<Homework>) => {const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{let current=homework;if((patch.title!==undefined||patch.text!==undefined||patch.dueAt!==undefined||patch.links!==undefined)&&homework.status==='draft')current=await learningDomain.updateHomework(homework,{...(patch.title!==undefined?{title:patch.title}:{}),...(patch.text!==undefined?{description:patch.text}:{}),...(patch.dueAt!==undefined?{due_at:patch.dueAt||null}:{}),...(patch.links!==undefined?{links:patch.links}:{})});if(patch.status&&patch.status!==current.status){const submissionUrl=safeExternalUrl(patch.workUrl??current.workUrl);await learningDomain.transitionHomework(current,{status:patch.status,...(patch.status==='submitted'?{submission_text:patch.submissionText??current.submissionText??'',submission_links:submissionUrl?{work:submissionUrl}:{}}:{}),...(['revision','accepted'].includes(patch.status)?{curator_feedback:patch.comment??current.comment}:{})});if(patch.status==='accepted')void serverDomain.refreshStudent(current.studentId).catch(()=>undefined)}}catch(error){throw learningUiError(error)} }
+  const updateHomework = async (id: string, patch: Partial<Homework>) => {const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{let current=homework;if((patch.title!==undefined||patch.text!==undefined||patch.dueAt!==undefined||patch.links!==undefined)&&homework.status==='draft')current=await learningDomain.updateHomework(homework,{...(patch.title!==undefined?{title:patch.title}:{}),...(patch.text!==undefined?{description:patch.text}:{}),...(patch.dueAt!==undefined?{due_at:patch.dueAt||null}:{}),...(patch.links!==undefined?{links:patch.links}:{})});if(patch.status&&patch.status!==current.status){const submissionUrl=safeExternalUrl(patch.workUrl??current.workUrl);await learningDomain.transitionHomework(current,{status:patch.status,...(patch.status==='submitted'?{submission_text:patch.submissionText??current.submissionText??'',submission_links:submissionUrl?{work:submissionUrl}:{}}:{}),...(['revision','accepted'].includes(patch.status)?{curator_feedback:patch.comment??current.comment}:{})});if(patch.status==='accepted'){confetti();const before=domainData.students.find(item=>item.id===current.studentId);void serverDomain.refreshStudent(current.studentId).then(after=>celebrateStage(before,after)).catch(()=>undefined)}}}catch(error){throw learningUiError(error)} }
   const deleteHomework = async (id:string) => {const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{const next=await learningDomain.setHomeworkArchived(homework,true);toasts.show({title:'ДЗ в архиве',description:homework.title,undo:()=>learningDomain.setHomeworkArchived(next,false),undoError:learningErrorMessage})}catch(error){throw learningUiError(error)} }
   const restoreHomework=async(id:string)=>{const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{await learningDomain.setHomeworkArchived(homework,false)}catch(error){throw learningUiError(error)} }
   const loadHomeworkHistory=async(id:string)=>{const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{await learningDomain.loadHomeworkHistory(homework)}catch(error){throw learningUiError(error)}}

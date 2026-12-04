@@ -127,6 +127,9 @@ export type StudentRead = StudentSummary & {
   point_a: string
   point_b: string
   notes?: string
+  portfolio_ready_on?: string | null
+  first_response_on?: string | null
+  offer_on?: string | null
   strategy_updated_at: string
   created_at: string
 }
@@ -163,6 +166,9 @@ export type StudentWriteFields = {
   point_a?: string
   point_b?: string
   notes?: string
+  portfolio_ready_on?: string | null
+  first_response_on?: string | null
+  offer_on?: string | null
 }
 
 export type StudentCreateRequest = StudentWriteFields
@@ -419,6 +425,7 @@ export type StrategyImportTask = {
 }
 
 export type StrategyImportSection = { title: string; source_title?: string; tasks: StrategyImportTask[] }
+export type TeamOffers = { total: number; last_30_days: number }
 export type StrategyImportProfile = { point_a?: string | null; point_b?: string | null; telegram?: string | null }
 export type StrategyImportWarning = { code: string; count: number; examples: string[] }
 

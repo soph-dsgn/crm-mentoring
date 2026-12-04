@@ -28,6 +28,7 @@ from app.modules.students.schemas import (
     StudentSummary,
     StudentTransfer,
     StudentUpdate,
+    TeamOffers,
     VersionRequest,
 )
 from app.modules.students.service import (
@@ -36,6 +37,7 @@ from app.modules.students.service import (
     list_students,
     list_unassigned_students,
     restore_student,
+    team_offers,
     transfer_student,
     update_student,
 )
@@ -193,3 +195,10 @@ def restore_student_endpoint(
     )
     commit(database)
     return result
+
+
+@router.get("/api/v1/team/offers", response_model=TeamOffers)
+def team_offers_endpoint(request: Request, database: Database, context: QueryContext) -> TeamOffers:
+    total, recent = team_offers(database, context.user, request_now(request).date())
+    database.commit()
+    return TeamOffers(total=total, last_30_days=recent)

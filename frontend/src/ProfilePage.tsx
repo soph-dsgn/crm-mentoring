@@ -4,6 +4,7 @@ import { Field } from './Forms'
 import { motion } from 'framer-motion'
 import { ArrowDownIcon as ArrowDown, ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, ClipboardTextIcon as ClipboardList, ArrowSquareOutIcon as ExternalLink, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashIcon as Trash2 } from '@phosphor-icons/react'
 import Avatar from './Avatar'
+import { confetti } from './delight'
 import { curriculumProgress, dateLabel, GROUP_STATUS, nearestTask, positionsLabel, REVIEW_STATUS, taskColumn, today, uid, stageLabel } from './data'
 import type { AppData, Homework, Meeting, StrategySection, StrategyTask, Student, StudyStatus } from './types'
 import { HomeworkCard } from './HomeworkPage'
@@ -15,6 +16,11 @@ import { safeExternalUrl } from './safeExternalUrl'
 
 export type ProfileTab = 'overview'|'strategy'|'homework'|'meetings'|'notes'
 type Tab = ProfileTab
+const MILESTONES: ['portfolioReadyOn'|'firstResponseOn'|'offerOn', string, string][] = [
+  ['portfolioReadyOn', 'Портфолио готово', 'Когда портфолио можно показывать работодателям'],
+  ['firstResponseOn', 'Первый отклик', 'Первый ответ работодателя на отклик'],
+  ['offerOn', 'Оффер получен', 'Главная веха менторства'],
+]
 const tabs: {id:Tab;label:string}[] = [{id:'overview',label:'Обзор'},{id:'strategy',label:'Стратегия'},{id:'homework',label:'Домашние задания'},{id:'meetings',label:'Встречи'},{id:'notes',label:'Заметки'}]
 
 export default function ProfilePage({ quickFillKey=0, onQuickAdd, filesPanel, data, student, tasks, initialTab, navigationKey, focusedHomeworkId, onTabChange, onBack, onAllGroups, onReturn, returnLabel, onEdit, onTransfer, onDelete, onRestore, onNewTask, onEditTask, onStudyStatus, onMove, onMoveSection, onAddSection, onRenameSection, onDeleteSection, onChangeSection, onPatch, onAddMeeting, onUpdateMeeting, onDeleteMeeting, onRestoreMeeting, onCreateHomework, onUpdateHomework, onDeleteHomework, onRestoreHomework, onHomeworkHistory, serverManaged=false, hasStrategy=true, onCreateStrategy, onImportStrategy, onTemplateStrategy, onSaveTemplate, onRestoreTask, onDeleteTask, canEdit=true, accountPanel, meetingLoading=false, meetingLoadError='', homeworkLoading=false, homeworkLoadError='', onRetryMeetings, onRetryHomeworks }: {
@@ -75,6 +81,12 @@ export default function ProfilePage({ quickFillKey=0, onQuickAdd, filesPanel, da
         <section className="surface work-panel"><div className="section-head"><h2>Текущие задачи <span>{currentTasks.length}</span></h2></div>{currentTasks.length?currentTasks.slice(0,5).map(t=><button className="work-row" key={t.id} onClick={()=>onEditTask(t.id)}><span><strong>{t.title}</strong><small>{t.reviewStatus==='none'?t.studyStatus==='hold'?'На паузе':'В процессе':REVIEW_STATUS[t.reviewStatus]}</small></span><span className="work-row-action">Открыть задачу <ArrowRight size={16} weight="regular"/></span></button>):<p className="work-empty">Текущих задач нет. Откройте стратегию, чтобы выбрать следующий шаг</p>}</section>
         <section className="surface work-panel"><div className="section-head"><h2>Проверить <span>{pending.length}</span></h2>{homeworks.length>0&&<button className="text-link" onClick={()=>selectTab('homework')}>История ДЗ <ArrowRight size={16} weight="regular"/></button>}</div>{pending.length?pending.slice(0,4).map(h=><button className="work-row" key={h.id} onClick={()=>{setSelectedHomeworkId(h.id);selectTab('homework')}}><span><strong>{h.title}</strong><small>Отправлено {dateLabel(h.submittedAt.slice(0,10))}</small></span><span className="work-row-action">Проверить работу <ArrowRight size={16} weight="regular"/></span></button>):<p className="work-empty">Работ на проверке нет</p>}</section>
       </div>
+      <section className="surface student-milestones" aria-labelledby="student-milestones-title"><div className="section-head"><h2 id="student-milestones-title">Вехи</h2></div>
+        <ol>{MILESTONES.map(([key,label,hint])=>{const value=student[key];return <li key={key} className={value?'is-done':''}>
+          <span className="milestone-mark" aria-hidden="true">{value?'✓':''}</span><span className="milestone-text"><strong>{label}</strong><small>{value?dateLabel(value):hint}</small></span>
+          {canEdit&&!student.archivedAt&&(value?<button className="text-link" aria-label={`Убрать веху: ${label}`} onClick={()=>onPatch({[key]:''})}>Убрать</button>:<button className="btn secondary" aria-label={`Отметить веху: ${label}`} onClick={event=>{onPatch({[key]:today()});if(key==='offerOn'){const box=event.currentTarget.getBoundingClientRect();confetti({x:box.left+box.width/2,y:box.top})}}}>Отметить</button>)}
+        </li>})}</ol>
+      </section>
       {serverManaged&&homeworkLoading&&<section className="account-state" role="status"><span className="account-spinner"/>Загружаем домашние задания…</section>}
       {serverManaged&&homeworkLoadError&&<section className="account-state account-state-error" role="alert"><strong>Не удалось обновить домашние задания</strong><p>{homeworkLoadError}</p>{onRetryHomeworks&&<button className="btn secondary" onClick={onRetryHomeworks}>Повторить</button>}</section>}
       {serverManaged&&meetingLoadError&&<section className="account-state account-state-error" role="alert"><strong>Не удалось обновить встречи</strong><p>{meetingLoadError}</p>{onRetryMeetings&&<button className="btn secondary" onClick={onRetryMeetings}>Повторить</button>}</section>}

@@ -69,6 +69,9 @@ class StudentFields(StrictModel):
     personal_notes: LongText = ""
     point_a: LongText = ""
     point_b: LongText = ""
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
     notes: LongText = ""
 
     _positions = field_validator("positions")(_unique_positions)
@@ -103,6 +106,9 @@ class StudentUpdate(StrictModel):
     personal_notes: LongText | None = None
     point_a: LongText | None = None
     point_b: LongText | None = None
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
     notes: LongText | None = None
 
     _positions = field_validator("positions")(_unique_positions)
@@ -136,6 +142,11 @@ class StudentUpdate(StrictModel):
         if self.model_fields_set == {"expected_version"}:
             raise ValueError("At least one field must be changed")
         return self
+
+
+class TeamOffers(BaseModel):
+    total: int
+    last_30_days: int
 
 
 class VersionRequest(StrictModel):
@@ -183,6 +194,9 @@ class StudentRead(StudentSummary):
     point_a: str
     point_b: str
     notes: str
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
     strategy_updated_at: datetime
     created_at: datetime
 
