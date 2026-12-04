@@ -97,7 +97,7 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
     const chosen=tasks.filter(task=>selected.includes(task.id)).sort((a,b)=>(sectionOrder.get(a.sectionId)??999999)-(sectionOrder.get(b.sectionId)??999999)||a.order-b.order)
     if (!chosen.length||draftPendingRef.current) return
     const items=chosen.map(task=>({taskId:task.id,title:task.title,description:homeworkDescription(task),url:task.url,materials:[...task.materials],dueAt:task.dueAt,priority:task.priority??''}))
-    const message=homeworkText('✳️ Домашнее задание',items,'')
+    const message=homeworkText('✳️ Домашнее задание',items)
     draftPendingRef.current=true;setDraftPending(true);setCopyError('')
     try { const id=await onGenerate(chosen.map(task=>task.id),'Домашнее задание',message);if(id){setDraftId(id);setDraftText(message);setCopied(false)} }
     catch { setCopyError('Не удалось создать черновик. Обновите данные и повторите попытку') }

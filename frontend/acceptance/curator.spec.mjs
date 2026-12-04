@@ -138,7 +138,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await owner.goto('https://localhost:8443')
     await login(owner, 'acceptance.owner', temporary)
     await changeTemporaryPassword(owner, password)
-    await expect(heading(owner, 'Обзор')).toBeVisible()
+    await expect(heading(owner, 'Мой день')).toBeVisible()
     await button(owner, searchName).click()
     await owner.getByRole('textbox', { name: searchName }).fill('Локальная запись')
     await expect(owner.getByText('Ничего не найдено', { exact: true })).toBeVisible()
@@ -226,7 +226,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     ]) {
       await login(page, loginName, initial)
       await changeTemporaryPassword(page, final)
-      await expect(heading(page, 'Обзор')).toBeVisible()
+      await expect(heading(page, 'Мой день')).toBeVisible()
     }
 
     const sourceId = await createGroup(curator, 'Приёмочная группа 1', true)
@@ -245,7 +245,8 @@ test('HTTPS release supports curator learning and independent sessions', async (
     })
     expect(foreignEdit.status()).toBe(404)
     const secondGroups = (await (await second.request.get('https://localhost:8443/api/v1/groups')).json()).items.map(item => item.name)
-    expect(secondGroups).toEqual(['Приёмочная группа 2'])
+    // Only the second curator's own groups: the one just created and the imported archive assigned at migration.
+    expect(secondGroups.sort()).toEqual(['Импортированный архив', 'Приёмочная группа 2'])
     await button(second, 'Группы').click()
     await expect(second.getByText('Приёмочная группа 1', { exact: true })).toHaveCount(0)
     await button(owner, 'Группы').click()
@@ -607,7 +608,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await button(owner, 'Понятно').click()
     await openMenu(owner, 'Выйти')
     await login(owner, 'acceptance.owner', replacement)
-    await expect(heading(owner, 'Обзор')).toBeVisible()
+    await expect(heading(owner, 'Мой день')).toBeVisible()
 
     await openMenu(owner, 'Аккаунты кураторов')
     await owner.getByRole('button', { name: /acceptance.second Куратор/ }).click()

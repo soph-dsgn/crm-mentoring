@@ -159,6 +159,9 @@ try {
     '| 1 | **Резюме:** Собрать опыт https://example.com/template | 🔥 Высокий |',
     '| 2 | **Кейс \\| UI:** Первая строка вторая | — |',
   ].join('\n'))
+  // Curators do not set deadlines: dated items and a due date never reach the homework text.
+  const datedText = homeworkText('ДЗ', [{ taskId: '3', title: 'Отклики', description: '', url: '', materials: [], dueAt: '2026-12-31', priority: '' }], '2026-12-31')
+  assert.ok(!/срок|дедлайн/i.test(datedText))
   const noop = () => {}
   const anyaMarkup = renderToStaticMarkup(React.createElement(AnyaPage, { data: { ...approvalData, tasks: [approvalTask], students: [{ id: 'student', groupId: 'group', name: 'Настя' }], groups: [{ id: 'group', name: 'Группа 1' }] }, onStudent: noop, onTask: noop, onApproval: noop, onRecall: noop, onComment: noop, onType: noop, onMaterial: noop }))
   assert.ok(anyaMarkup.includes('Настя'))
@@ -234,6 +237,7 @@ try {
   const overviewMarkup = renderToStaticMarkup(React.createElement(PlanOverview, { data:{...seeded,homeworks:[]}, activeGroups:seeded.groups, tasks:[{...old,dueAt:'2020-01-01'}], attention:[], upcoming:[{...old,dueAt:'2020-01-01'}], onGroup:noop, onStudent:noop, onTask:noop, onReview:noop, onNewGroup:noop, onStrategies:noop, onAnya:noop, onHomework:noop }))
   assert.ok(!overviewMarkup.includes('просрочено'))
   assert.ok(!overviewMarkup.includes('Сроки и задачи'))
+  assert.ok(overviewMarkup.includes('Мой день'))
   const profileMarkup = renderToStaticMarkup(React.createElement(ProfilePage, { data:{...seeded,meetings:datedRoundTrip.meetings}, student:seeded.students[0], tasks:[{...old,studentId:seeded.students[0].id,studyStatus:'in_progress'}], initialTab:'meetings', navigationKey:0, focusedHomeworkId:null, onTabChange:noop, onBack:noop, onAllGroups:noop, onEdit:noop, onDelete:noop, onNewTask:noop, onEditTask:noop, onStudyStatus:noop, onMove:noop, onAddSection:noop, onRenameSection:noop, onDeleteSection:noop, onChangeSection:noop, onPatch:noop, onAddMeeting:noop, onDeleteMeeting:noop, onCreateHomework:()=>'', onUpdateHomework:noop, onDeleteHomework:noop }))
   assert.ok(profileMarkup.includes('Задачи к встрече'))
   assert.ok(profileMarkup.includes('task-card'))
