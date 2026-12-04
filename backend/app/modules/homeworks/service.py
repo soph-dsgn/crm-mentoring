@@ -21,7 +21,7 @@ from app.modules.strategies.models import (
     StudyStatus,
     TaskHistory,
 )
-from app.modules.strategies.service import get_strategy
+from app.modules.strategies.service import advance_stage_if_complete, get_strategy
 from app.modules.students.models import Student
 from app.modules.users.audit import AuditAction
 from app.modules.users.models import User, UserRole
@@ -353,6 +353,14 @@ def _update_tasks_for_review(
                 details={"homework_id": homework.id},
                 created_at=now,
             )
+        )
+    if target is HomeworkStatus.ACCEPTED:
+        advance_stage_if_complete(
+            database,
+            actor,
+            homework.strategy_id,
+            now,
+            {item.task.section_id for item in homework.items},
         )
 
 

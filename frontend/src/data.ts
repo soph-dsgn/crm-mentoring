@@ -56,8 +56,10 @@ export const planProgress = (tasks: StrategyTask[]) => { const agreed=tasks.filt
 export const curriculumProgress = (tasks: StrategyTask[]) => { const done=tasks.filter(t=>taskColumn(t)==='done').length; return {done,total:tasks.length,percent:tasks.length?Math.round(done/tasks.length*100):null} }
 export const progress = (tasks: StrategyTask[]) => curriculumProgress(tasks).percent ?? 0
 export const groupProgress = (data: AppData, group: Group) => { const ids = new Set(data.students.filter(s => s.groupId === group.id).map(s => s.id)); return progress(activeTasks(data.tasks).filter(t => ids.has(t.studentId))) }
-export const nearestTask = (tasks: StrategyTask[]) => tasks.filter(t => taskColumn(t) !== 'done').sort((a,b) => a.studyStatus === b.studyStatus ? a.order-b.order : a.studyStatus === 'in_progress' ? -1 : b.studyStatus === 'in_progress' ? 1 : a.order-b.order)[0]
-export const groupNextTask = (data: AppData, group: Group) => { const ids = new Set(data.students.filter(s => s.groupId === group.id).map(s => s.id)); return nearestTask(activeTasks(data.tasks).filter(t => ids.has(t.studentId))) }
+// Stage «02. Практика» holds repeatable exercises: they should not crowd out the next real task.
+const PRACTICE_SECTION = /^\s*0?2(?!\d)/
+export const nearestTask = (tasks: StrategyTask[], sections: StrategySection[] = []) => { const practice = new Set(sections.filter(s => PRACTICE_SECTION.test(s.title)).map(s => s.id)); const open = tasks.filter(t => taskColumn(t) !== 'done').sort((a,b) => a.studyStatus === b.studyStatus ? a.order-b.order : a.studyStatus === 'in_progress' ? -1 : b.studyStatus === 'in_progress' ? 1 : a.order-b.order); return open.find(t => !practice.has(t.sectionId)) ?? open[0] }
+export const groupNextTask = (data: AppData, group: Group) => { const ids = new Set(data.students.filter(s => s.groupId === group.id).map(s => s.id)); return nearestTask(activeTasks(data.tasks).filter(t => ids.has(t.studentId)), data.sections) }
 export const emptyData = (): AppData => ({ version: 3, groups: [], students: [], sections:[], tasks: [], meetings: [], homeworks: [], demo: false })
 export const homeworkDescription = (task: StrategyTask) => {
   const description = task.description.trim()

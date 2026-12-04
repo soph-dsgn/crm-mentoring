@@ -90,6 +90,10 @@ try {
   assert.equal(legacy.tasks.length, 1)
   assert.equal(taskColumn(legacy.tasks[0]), 'progress')
   assert.equal(nearestTask([{...legacy.tasks[0],id:'later',order:2,dueAt:'2020-01-01'},{...legacy.tasks[0],id:'first',order:1,dueAt:'2030-01-01'}]).id, 'first')
+  const stageSections = [{ id: 'practice', title: '02 Практика' }, { id: 'portfolio', title: '03 Портфолио' }]
+  const practiceFirst = [{...legacy.tasks[0],id:'exercise',order:1,sectionId:'practice',studyStatus:'not_started'},{...legacy.tasks[0],id:'case',order:2,sectionId:'portfolio',studyStatus:'not_started'}]
+  assert.equal(nearestTask(practiceFirst, stageSections).id, 'case')
+  assert.equal(nearestTask(practiceFirst.slice(0, 1), stageSections).id, 'exercise')
   const anyaLegacy = normalizeData({ version: 3, groups: [], students: [], tasks: [{ id: 'anya', studentId: 'student', title: 'Ревью', status: 'done', studyStatus: 'done', owner: 'Аня', approvalStatus: 'revision', reviewStatus: 'revision' }] })
   assert.equal(anyaLegacy.tasks[0].reviewStatus, 'none')
   assert.equal(taskColumn(anyaLegacy.tasks[0]), 'done')

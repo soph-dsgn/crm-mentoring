@@ -50,7 +50,7 @@ export default function ProfilePage({ quickFillKey=0, onQuickAdd, filesPanel, da
   const currentTasks = liveTasks.filter(t=>taskColumn(t)==='progress'&&t.reviewStatus!=='pending').sort((a,b)=>a.order-b.order)
   const meetingTasks = liveTasks.filter(t=>taskColumn(t)!=='done'&&(t.studyStatus==='in_progress'||t.studyStatus==='hold'||t.reviewStatus==='pending'||t.reviewStatus==='revision')).sort((a,b)=>a.order-b.order)
   const pending = homeworks.filter(h=>h.status==='submitted')
-  const next = nearestTask(liveTasks)
+  const next = nearestTask(liveTasks,data.sections)
   const plan=curriculumProgress(liveTasks)
   const visibleTabs=tabs
   const serverBacked=serverManaged

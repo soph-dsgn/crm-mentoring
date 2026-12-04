@@ -281,6 +281,17 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await quickAdd.fill('- Заполнить анкету\n2) Собрать референсы')
     await button(curator, 'Добавить 2').click()
     for (const title of ['Заполнить анкету', 'Собрать референсы']) await expect(curator.getByText(title, { exact: true })).toBeVisible()
+    // Smooth stage progression: a new student is at «01. Введение» and moves on by itself once every intro task is done.
+    await expect(curator.locator('.study-plan-identity')).toContainText('01. Введение')
+    for (const title of ['Знакомство с программой', 'Заполнить анкету', 'Собрать референсы']) {
+      for (const status of ['В процессе', 'Выполнено']) {
+        const changed = curator.waitForResponse(response => response.url().endsWith('/study-status') && response.request().method() === 'POST')
+        await curator.getByRole('combobox', { name: `Статус задачи: ${title}` }).click()
+        await curator.getByRole('option', { name: status, exact: true }).click()
+        expect((await changed).status()).toBe(200)
+      }
+    }
+    await expect(curator.locator('.study-plan-identity')).toContainText('02. Практика')
     await expect(curator.getByRole('group', { name: 'Как заполнить стратегию' })).toHaveCount(0)
     for (const section of ['Первый раздел', 'Второй раздел']) {
       await curator.getByRole('textbox', { name: 'Название нового раздела' }).fill(section)

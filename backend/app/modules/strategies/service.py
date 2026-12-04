@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from fastapi import status
@@ -46,7 +47,7 @@ from app.modules.strategies.schemas import (
     TaskStatusChange,
     TaskUpdate,
 )
-from app.modules.students.models import Student
+from app.modules.students.models import Student, StudentStage
 from app.modules.users.audit import AuditAction
 from app.modules.users.models import User
 from app.modules.users.service import record_audit
@@ -585,6 +586,85 @@ def update_task(
     return task
 
 
+STAGE_ORDER = (
+    StudentStage.START,
+    StudentStage.TRAINING,
+    StudentStage.PORTFOLIO,
+    StudentStage.SEARCH,
+)
+_STAGE_NUMBER = re.compile(r"^\s*0?([1-4])(?!\d)")
+
+
+def _stage_of_section(title: str) -> StudentStage | None:
+    """Base sections are titled «01 Введение» … «04 Отклики»; custom ones belong to no stage."""
+    match = _STAGE_NUMBER.match(title)
+    return STAGE_ORDER[int(match.group(1)) - 1] if match else None
+
+
+def advance_stage_if_complete(
+    database: Session,
+    actor: User,
+    strategy_id: str,
+    now: datetime,
+    completed_section_ids: set[str],
+) -> None:
+    """Move the student to the next stage once every task of the current stage is done.
+
+    Runs only when a task of the current stage is completed, so a stage the curator set by
+    hand stays until the next task of that stage is finished.
+    """
+    student = database.scalar(
+        select(Student)
+        .join(Strategy, Strategy.student_id == Student.id)
+        .where(Strategy.id == strategy_id)
+    )
+    if student is None or student.archived_at is not None or student.stage_known is False:
+        return
+    current = student.stage
+    if current is StudentStage.SEARCH:
+        return
+    section_ids = [
+        section.id
+        for section in database.scalars(
+            select(StrategySection).where(StrategySection.strategy_id == strategy_id)
+        )
+        if _stage_of_section(section.title) is current
+    ]
+    if not completed_section_ids.intersection(section_ids):
+        return
+    statuses = list(
+        database.scalars(
+            select(StrategyTask.study_status).where(
+                StrategyTask.section_id.in_(section_ids), StrategyTask.archived_at.is_(None)
+            )
+        )
+    )
+    if not statuses or any(status is not StudyStatus.DONE for status in statuses):
+        return
+    following = STAGE_ORDER[STAGE_ORDER.index(current) + 1]
+    result = database.execute(
+        update(Student)
+        .where(Student.id == student.id, Student.stage == current)
+        .values(stage=following, version=Student.version + 1, updated_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        return
+    record_audit(
+        database,
+        actor=actor,
+        action=AuditAction.STUDENT_UPDATED,
+        target_group_id=student.group_id,
+        details={
+            "student_id": student.id,
+            "fields": ["stage"],
+            "automatic": True,
+            "from": current.value,
+            "to": following.value,
+        },
+    )
+
+
 STUDY_TRANSITIONS = {
     StudyStatus.NOT_STARTED: {StudyStatus.IN_PROGRESS, StudyStatus.HOLD},
     StudyStatus.IN_PROGRESS: {StudyStatus.HOLD, StudyStatus.DONE},
@@ -630,6 +710,8 @@ def change_task_status(
         target_group_id=_group_id(database, task.strategy_id),
         details={"task_id": task.id, "from": previous.value, "to": payload.study_status.value},
     )
+    if payload.study_status is StudyStatus.DONE:
+        advance_stage_if_complete(database, actor, task.strategy_id, now, {task.section_id})
     return task
 
 
