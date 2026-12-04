@@ -6,7 +6,7 @@ import { Dialog } from '../Dialogs'
 import { Field } from '../Forms'
 import { dateLabel, TASK_PRIORITY, today } from '../data'
 import type { AppData } from '../types'
-import { ownerRequestsApi, type OwnerRequestActivityRead, type OwnerRequestInput, type OwnerRequestRead, type OwnerRequestStatus } from '../api/ownerRequests'
+import { ownerRequestsApi, REACTIONS, type OwnerRequestActivityRead, type OwnerRequestInput, type OwnerRequestRead, type OwnerRequestStatus, type Reaction } from '../api/ownerRequests'
 import { OWNER_REQUEST_STATUS, ownerRequestErrorMessage, type useOwnerRequests } from './useOwnerRequests'
 
 type Requests = ReturnType<typeof useOwnerRequests>
@@ -146,6 +146,7 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [thanked, setThanked] = useState(false)
   const student = data.students.find(entry => entry.id === item.student_id)
   const group = data.groups.find(entry => entry.id === item.group_id)
   const canEdit = isOwner ? OPEN.includes(item.status) : isAuthor && item.status === 'new'
@@ -158,6 +159,9 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
     setPending(true); setError('')
     try { await action(); setDecision(null); setReason(''); await reload() } catch (failure) { setError(ownerRequestErrorMessage(failure)) } finally { setPending(false) }
   }
+  // Reactions update one comment in place; a failed one just leaves the thread as it was.
+  const react = (entry: OwnerRequestActivityRead, emoji: Reaction) => { void ownerRequestsApi.react(item.id, entry.id, emoji).then(next => setActivity(current => current?.map(row => row.id === next.id ? next : row) ?? current)).catch(() => undefined) }
+  const thank = () => { void ownerRequestsApi.thank(item.id).then(() => setThanked(true)).catch(failure => setError(ownerRequestErrorMessage(failure))) }
   const move = (action: Action, text = '') => void run(() => requests.transition(item, action.to, text.trim() || undefined))
 
   return <Dialog open title={item.title} description={`${OWNER_REQUEST_STATUS[item.status]} · ${item.author_name} · создана ${dateLabel(item.created_at.slice(0, 10))}`} onClose={onClose} dismissible={!pending} wide>
@@ -174,6 +178,7 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
       {!decision && <div className="approval-actions">
         {actionsFor(item, isOwner, isAuthor).map(action => <button key={action.to + action.label} className={`btn ${action.primary ? 'dark' : 'secondary'}`} disabled={pending} onClick={() => action.comment ? setDecision(action) : move(action)}>{action.label}</button>)}
         {canEdit && <button className="btn secondary" disabled={pending} onClick={onEdit}>Редактировать</button>}
+        {isOwner && !isAuthor && <button className="btn secondary thanks-button" disabled={thanked} onClick={thank}>{thanked ? 'Спасибо отправлено ✓' : 'Сказать спасибо 🙏'}</button>}
       </div>}
       {decision && <form className="approval-reply" onSubmit={event => { event.preventDefault(); if (decision.comment !== 'required' || reason.trim()) move(decision, reason) }}>
         <label className="approval-comment">{decision.comment === 'required' ? 'Почему отклоняете' : 'Ответ для куратора (необязательно)'}<textarea autoFocus rows={3} value={reason} onChange={event => setReason(event.target.value)} placeholder="Куратор увидит этот ответ"/></label>
@@ -188,6 +193,7 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
           <header><strong>{entry.author_name}</strong><time dateTime={entry.created_at}>{new Date(entry.created_at.endsWith('Z') || entry.created_at.includes('+') ? entry.created_at : `${entry.created_at}Z`).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></header>
           {entry.kind === 'status' && entry.to_status && <p className="owner-request-transition">{entry.from_status ? `${OWNER_REQUEST_STATUS[entry.from_status]} → ` : ''}{OWNER_REQUEST_STATUS[entry.to_status]}</p>}
           {entry.body && <p>{entry.body}</p>}
+          {entry.kind === 'comment' && <div className="owner-request-reactions" role="group" aria-label="Реакции">{REACTIONS.map(emoji => { const summary = entry.reactions?.find(row => row.emoji === emoji); return <button key={emoji} type="button" className={summary?.mine ? 'mine' : ''} aria-pressed={Boolean(summary?.mine)} aria-label={`${emoji} ${summary?.count ?? 0}`} onClick={() => react(entry, emoji)}><span aria-hidden="true">{emoji}</span>{summary?.count ? <small>{summary.count}</small> : null}</button> })}</div>}
         </article>)}
         <form className="owner-request-comment" onSubmit={event => { event.preventDefault(); const body = comment.trim(); if (body) void run(async () => { await ownerRequestsApi.comment(item.id, body); setComment('') }) }}>
           <textarea aria-label="Комментарий" rows={2} value={comment} disabled={pending} onChange={event => setComment(event.target.value)} placeholder="Уточнение, вопрос или ответ"/>

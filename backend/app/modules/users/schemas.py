@@ -32,12 +32,24 @@ Photo = Annotated[
 ]
 
 
+class FocusOfDay(BaseModel):
+    """Up to three tasks a curator pinned for one day; another day starts empty."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    task_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=36)]] = Field(
+        default_factory=list, max_length=3
+    )
+
+
 class Preferences(BaseModel):
     """«Праздничные эффекты»: the master switch also turns off easter eggs and decoration."""
 
     effects: bool = True
     greeting: bool = True
     weekly_summary: bool = True
+    focus: FocusOfDay | None = None
 
 
 class PreferencesUpdate(BaseModel):
@@ -46,6 +58,7 @@ class PreferencesUpdate(BaseModel):
     effects: bool | None = None
     greeting: bool | None = None
     weekly_summary: bool | None = None
+    focus: FocusOfDay | None = None
 
 
 class ProfileUpdate(BaseModel):
@@ -103,6 +116,8 @@ class CuratorPublicResponse(BaseModel):
     role: UserRole
     is_owner: bool
     is_active: bool
+    # Month and day only («MM-DD»): colleagues see the birthday, not the age.
+    birthday: str | None = None
 
 
 class TemporaryCredentialResponse(BaseModel):

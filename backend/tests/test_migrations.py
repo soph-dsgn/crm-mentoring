@@ -51,6 +51,7 @@ def test_initial_migration_upgrade_and_downgrade_clean_sqlite(tmp_path: Path) ->
             "meetings",
             "notifications",
             "owner_request_activity",
+            "owner_request_reactions",
             "owner_requests",
             "strategies",
             "strategy_sections",

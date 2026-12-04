@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { TeamOffers, WeeklySummary } from './api/contracts'
+import type { CuratorSummary, FocusOfDay as Focus, TeamOffers, WeeklySummary } from './api/contracts'
 import { studentsApi } from './api/students'
+import { usersApi } from './api/users'
+import FocusOfDay from './FocusOfDay'
+import { allowOnce, confetti } from './delight'
 import { PlusIcon as Plus } from '@phosphor-icons/react'
 import { activeTasks, APPROVAL_STATUS, approvalState, dateLabel, groupProgress, needsAnyaApproval } from './data'
 import type { AppData, Group, StrategyTask, Student } from './types'
@@ -11,7 +14,7 @@ type Props = {
   onGroup: (id: string) => void; onStudent: (id: string) => void; onTask: (id: string) => void; onReview: (id: string) => void
   onNewGroup: () => void; onStrategies: () => void; onAnya: () => void; onHomework: () => void; canLaunch?: (group: Group) => boolean
   /** «Мой день»: who is looking, so the owner can switch between own students and everyone. */
-  userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date; showGreeting?: boolean; showWeeklySummary?: boolean
+  userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date; showGreeting?: boolean; showWeeklySummary?: boolean; focus?: Focus | null; onFocus?: (taskIds: string[]) => Promise<void>
 }
 type Row = { id: string; title: string; detail: string; actionLabel: string; action: () => void }
 
@@ -30,6 +33,7 @@ function Panel({ title, subtitle, rows, action, limit = 4, className = '' }: { t
 
 const pluralWord = (count: number, one: string, few: string, many: string) => count % 10 === 1 && count % 100 !== 11 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many
 const WEEKLY_KEY = 'crm.weekly-summary.hidden'
+const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const plural = (count: number, one: string, few: string, many: string) => `${count} ${pluralWord(count, one, few, many)}`
 const studentCount = (count: number) => plural(count, 'ученик', 'ученика', 'учеников')
 const daysSince = (value: string, now: Date) => { const at = Date.parse(value); return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now.getTime() - at) / DAY_MS)) }
@@ -40,7 +44,7 @@ function greeting(now: Date): string {
   return hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 ? 'Добрый вечер' : 'Доброй ночи'
 }
 
-export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true, showWeeklySummary = true }: Props) {
+export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true, showWeeklySummary = true, focus = null, onFocus }: Props) {
   const [scope, setScope] = useState<'mine' | 'all'>('all')
   const [teamOffers, setTeamOffers] = useState<TeamOffers | null>(null)
   useEffect(() => {
@@ -57,6 +61,19 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
     studentsApi.weeklySummary(controller.signal).then(summary => { if (localStorage.getItem(WEEKLY_KEY) !== summary.week_start) setWeek(summary) }).catch(() => undefined)
     return () => controller.abort()
   }, [showWeeklySummary, monday])
+  // Curator birthdays: month and day only; a banner on the day itself.
+  const [curators, setCurators] = useState<CuratorSummary[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    usersApi.listCurators(controller.signal).then(setCurators).catch(() => undefined)
+    return () => controller.abort()
+  }, [])
+  const todayKey = localDay(now)
+  const birthdayPeople = curators.filter(person => person.is_active && person.birthday === todayKey.slice(5))
+  const ownBirthday = birthdayPeople.some(person => person.id === currentUserId)
+  const colleagues = birthdayPeople.filter(person => person.id !== currentUserId).map(person => person.display_name || person.login)
+  useEffect(() => { if (ownBirthday && allowOnce(`birthday-${todayKey}`, DAY_MS)) confetti() }, [ownBirthday, todayKey])
+  const pinned = focus?.day === todayKey ? focus.task_ids : []
   const hideWeek = () => { if (week) localStorage.setItem(WEEKLY_KEY, week.week_start); setWeek(null) }
   const weekParts = week ? [week.tasks_done && plural(week.tasks_done, 'задача выполнена', 'задачи выполнены', 'задач выполнено'), week.homeworks_accepted && plural(week.homeworks_accepted, 'ДЗ принято', 'ДЗ принято', 'ДЗ принято'), week.stages_passed && plural(week.stages_passed, 'этап пройден', 'этапа пройдено', 'этапов пройдено'), week.offers && `${plural(week.offers, 'оффер', 'оффера', 'офферов')} 🎉`].filter(Boolean) : []
   const groups = isOwner && scope === 'mine' ? activeGroups.filter(group => group.curatorId === currentUserId) : activeGroups
@@ -86,6 +103,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
       {isOwner && <div className="tabs overview-scope" role="tablist" aria-label="Чьи ученики"><button role="tab" aria-selected={scope === 'all'} className={scope === 'all' ? 'selected' : ''} onClick={() => setScope('all')}>Все кураторы</button><button role="tab" aria-selected={scope === 'mine'} className={scope === 'mine' ? 'selected' : ''} onClick={() => setScope('mine')}>Мои ученики</button></div>}
     </div>
     {week && <section className="weekly-summary" aria-label="Итоги недели"><div><strong>Итоги прошлой недели</strong><p>{weekParts.length ? weekParts.join(' · ') : 'Неделя была спокойной — новая начинается с чистого листа'}</p></div><button type="button" className="btn secondary" onClick={hideWeek}>Скрыть</button></section>}
+    {(ownBirthday || colleagues.length > 0) && <p className="birthday-banner" role="status">🎂 {ownBirthday ? `С днём рождения${name ? `, ${name}` : ''}! Пусть сегодня всё получается легко${colleagues.length ? '. ' : ''}` : ''}{colleagues.length ? `Сегодня день рождения у ${colleagues.join(', ')} — можно поздравить` : ''}</p>}
     <div className="overview-status-strip" aria-label="Сводка дня">
       <button onClick={onHomework}><strong>{reviews.length}</strong><span>ждут проверки</span></button>
       <div><strong>{inProgress.length}</strong><span>в работе</span></div>
@@ -94,6 +112,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
       <button onClick={onAnya}><strong>{anyaRows.length}</strong><span>{isOwner ? 'ждут вашего решения' : 'по согласованиям'}</span></button>
     </div>
     <div className="overview-grid">
+      {onFocus && <FocusOfDay tasks={tasks} pinned={pinned} person={person} onTask={onTask} onSave={onFocus}/>}
       {reviews.length > 0 && <Panel title={`Ждёт проверки · ${reviews.length}`} subtitle="Сначала те, что ждут дольше" rows={reviews.map(h => ({ id: h.id, title: h.title, detail: `${person(h.studentId)} · сдано ${dateLabel(h.submittedAt.slice(0, 10))}`, actionLabel: 'Проверить', action: () => onReview(h.id) }))} action={{ label: 'Вся очередь', run: onHomework }}/>}
       {anyaRows.length > 0 && <Panel title={isOwner ? `Ждут вашего решения · ${anyaRows.length}` : `Согласования · ${anyaRows.length}`} subtitle={isOwner ? 'Задачи, которые кураторы передали на проверку' : 'Сначала вернувшиеся с правками'} rows={anyaRows.map(t => ({ id: t.id, title: t.title, detail: `${person(t.studentId)} · ${APPROVAL_STATUS[approvalState(t)]}`, actionLabel: 'Открыть', action: () => onTask(t.id) }))} action={{ label: 'Задачи Ани', run: onAnya }}/>}
       {inProgress.length > 0 && <Panel className="overview-panel-upcoming" title={`В работе · ${inProgress.length}`} subtitle="Ученики двигаются в своём темпе" rows={inProgress.map(({ task, days }) => ({ id: task.id, title: task.title, detail: `${person(task.studentId)} · в работе ${daysLabel(days)}`, actionLabel: 'Открыть', action: () => onTask(task.id) }))}/>}

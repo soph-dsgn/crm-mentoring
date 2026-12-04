@@ -84,6 +84,10 @@ class User(Base):
         JSON, nullable=False, default=dict, server_default="{}"
     )
 
+    @property
+    def birthday(self) -> str | None:
+        return self.birth_date.strftime("%m-%d") if self.birth_date else None
+
     curated_groups: Mapped[list[Group]] = relationship(
         back_populates="curator",
         passive_deletes=True,

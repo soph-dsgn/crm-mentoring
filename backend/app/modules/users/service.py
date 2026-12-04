@@ -274,7 +274,7 @@ def update_own_settings(user: User, payload: ProfileUpdate) -> None:
     if "birth_date" in payload.model_fields_set:
         user.birth_date = payload.birth_date
     if payload.preferences is not None:
-        changes = payload.preferences.model_dump(exclude_none=True)
+        changes = payload.preferences.model_dump(mode="json", exclude_none=True)
         user.preferences = {**(user.preferences or {}), **changes}
 
 

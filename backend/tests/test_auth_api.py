@@ -133,7 +133,7 @@ def test_successful_login_persists_only_token_hash_and_safe_response(auth_contex
         "must_change_password": False,
         "is_active": True,
         "birth_date": None,
-        "preferences": {"effects": True, "greeting": True, "weekly_summary": True},
+        "preferences": {"effects": True, "greeting": True, "weekly_summary": True, "focus": None},
     }
     cookie_header = response.headers["set-cookie"].lower()
     assert "httponly" in cookie_header

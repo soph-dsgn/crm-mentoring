@@ -374,3 +374,16 @@ html { scrollbar-gutter:stable; }
 .weekly-summary strong { display: block; margin-bottom: 2px; }
 .weekly-summary p { margin: 0; color: var(--ui-muted); }
 .graduation-text { margin: 0 0 16px; padding: 14px 16px; border-radius: 12px; background: var(--ui-bg); font: inherit; white-space: pre-wrap; line-height: 1.5; }
+.owner-request-reactions { display: flex; gap: 6px; margin-top: 6px; }
+.owner-request-reactions button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 9px; border: 1px solid var(--ui-line); border-radius: 999px; background: transparent; font-size: 14px; cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
+.owner-request-reactions button small { color: var(--ui-muted); font-size: 12px; }
+.owner-request-reactions button.mine { border-color: transparent; background: rgba(109, 143, 214, .16); }
+.owner-request-reactions button:active { transform: scale(.92); }
+.focus-of-day .focus-done strong { color: var(--ui-muted); text-decoration: line-through; }
+.focus-picker ul { display: grid; gap: 2px; max-height: 320px; margin: 12px 0; padding: 0; overflow-y: auto; list-style: none; }
+.focus-picker label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 4px; cursor: pointer; }
+.focus-picker label span { display: flex; flex-direction: column; min-width: 0; }
+.focus-picker small { color: var(--ui-muted); }
+.focus-picker .focus-count { margin-right: auto; color: var(--ui-muted); align-self: center; }
+.birthday-banner { margin: 0 0 16px; padding: 12px 16px; border-radius: 14px; background: rgba(235, 127, 111, .12); }
+@media (prefers-reduced-motion: reduce) { .owner-request-reactions button { transition: none; } .owner-request-reactions button:active { transform: none; } }

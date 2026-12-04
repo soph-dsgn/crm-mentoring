@@ -12,7 +12,12 @@ def test_effects_preferences_and_birth_date_are_personal(business_api) -> None:
     headers = authenticate(client, curator.login)
 
     me = client.get("/api/v1/auth/me", headers=headers).json()
-    assert me["preferences"] == {"effects": True, "greeting": True, "weekly_summary": True}
+    assert me["preferences"] == {
+        "effects": True,
+        "greeting": True,
+        "weekly_summary": True,
+        "focus": None,
+    }
     assert me["birth_date"] is None
 
     updated = client.patch(
@@ -25,6 +30,7 @@ def test_effects_preferences_and_birth_date_are_personal(business_api) -> None:
         "effects": True,
         "greeting": False,
         "weekly_summary": True,
+        "focus": None,
     }
     assert updated.json()["birth_date"] == "1994-03-08"
     # The name is untouched when only settings change.

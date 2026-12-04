@@ -5,6 +5,7 @@ import UserAvatar from './UserAvatar'
 import type { CurrentUser, UserPreferences } from '../api/contracts'
 import DateField from '../DateField'
 import { authApi } from '../api/auth'
+import { ownerRequestsApi } from '../api/ownerRequests'
 import { accountErrorMessage, userLabel } from './accountState'
 
 export default function MyAccountPage({ user, groupCount, onSaved, onChangePassword, onLogout }: {
@@ -18,6 +19,13 @@ export default function MyAccountPage({ user, groupCount, onSaved, onChangePassw
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
   useEffect(() => setName(user.display_name ?? ''), [user.display_name])
+  const [thanks, setThanks] = useState<number | null>(null)
+  useEffect(() => {
+    if (user.is_owner) return
+    const controller = new AbortController()
+    ownerRequestsApi.myThanks(controller.signal).then(result => setThanks(result.count)).catch(() => undefined)
+    return () => controller.abort()
+  }, [user.is_owner])
   const unchanged = name.trim() === (user.display_name ?? '')
   const [photoPending, setPhotoPending] = useState(false)
   const savePhoto = async (file?: File | null) => {
@@ -43,7 +51,7 @@ export default function MyAccountPage({ user, groupCount, onSaved, onChangePassw
     catch (error) { setSettingsMessage({ kind: 'error', text: accountErrorMessage(error) }) }
     finally { setSettingsPending(false) }
   }
-  const toggles: [keyof UserPreferences, string, string][] = [
+  const toggles: [Exclude<keyof UserPreferences, 'focus'>, string, string][] = [
     ['effects', 'Праздничные эффекты', 'Конфетти, искры, пасхалки и декоративная анимация. Если в системе включено «Уменьшить движение», они не проигрываются'],
     ['greeting', 'Приветствие', 'Строка «Доброе утро» с главным на сегодня в «Моём дне»'],
     ['weekly_summary', 'Итоги недели', 'Карточка по понедельникам: принятые ДЗ, переходы этапов, закрытые задачи'],
@@ -66,7 +74,7 @@ export default function MyAccountPage({ user, groupCount, onSaved, onChangePassw
         <button className="btn dark" disabled={pending || unchanged}>{pending ? 'Сохраняем…' : 'Сохранить'}</button>
         {message && <p className={message.kind === 'error' ? 'dialog-error' : 'my-account-success'} role={message.kind === 'error' ? 'alert' : 'status'}>{message.text}</p>}
       </form>
-      <div className="account-facts"><div><span>Роль</span><strong>{user.is_owner ? 'Владелец' : 'Куратор'}</strong></div><div><span>Мои группы</span><strong>{groupCount}</strong></div><div><span>Логин</span><strong>{user.login}</strong></div></div>
+      <div className="account-facts"><div><span>Роль</span><strong>{user.is_owner ? 'Владелец' : 'Куратор'}</strong></div><div><span>Мои группы</span><strong>{groupCount}</strong></div>{thanks !== null && <div className="account-thanks"><span>Спасибо от Ани</span><strong>{thanks}{thanks > 0 ? ' 🙏' : ''}</strong></div>}<div><span>Логин</span><strong>{user.login}</strong></div></div>
       <div className="my-account-actions"><button className="btn secondary" onClick={onChangePassword}><Key size={16}/> Сменить пароль</button><button className="btn secondary" onClick={onLogout}><SignOut size={16}/> Выйти</button></div>
     </section>
     <section className="surface my-account-card my-account-settings" aria-labelledby="my-account-delight">

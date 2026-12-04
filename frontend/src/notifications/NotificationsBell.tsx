@@ -17,6 +17,7 @@ function notificationText(item: NotificationRead): string {
     case 'owner_request_created': return `${item.actor_name}: новая задача — ${title}`
     case 'owner_request_status': return `${title}: ${(OWNER_REQUEST_STATUS as Record<string, string>)[status]?.toLowerCase() ?? 'статус изменён'}`
     case 'owner_request_comment': return `${item.actor_name}: комментарий к ${title}`
+    case 'thanks': return `${item.actor_name} говорит спасибо 🙏 за ${title}`
     default: return title
   }
 }

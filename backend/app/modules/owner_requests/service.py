@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import status
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
@@ -13,13 +13,14 @@ from app.api.pagination import decode_cursor, encode_cursor
 from app.modules.auth.authorization import can_read_group, can_read_student, is_owner
 from app.modules.auth.dependencies import utc_now
 from app.modules.groups.models import Group
-from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.models import Notification, NotificationKind, NotificationTarget
 from app.modules.notifications.service import notify, owner_ids
 from app.modules.owner_requests.models import (
     CLOSED_STATUSES,
     OwnerRequest,
     OwnerRequestActivity,
     OwnerRequestActivityKind,
+    OwnerRequestReaction,
     OwnerRequestStatus,
 )
 from app.modules.owner_requests.schemas import (
@@ -322,3 +323,94 @@ def add_comment(
         database, actor, item, NotificationKind.OWNER_REQUEST_COMMENT, {"body": payload.body[:200]}
     )
     return entry
+
+
+def reaction_summaries(
+    database: Session, actor: User, activity_ids: list[str]
+) -> dict[str, list[dict[str, object]]]:
+    """Per comment: each emoji with how many pressed it and whether the actor did."""
+    result: dict[str, dict[str, dict[str, object]]] = {}
+    if not activity_ids:
+        return {}
+    rows = database.execute(
+        select(
+            OwnerRequestReaction.activity_id,
+            OwnerRequestReaction.emoji,
+            OwnerRequestReaction.user_id,
+        )
+        .where(OwnerRequestReaction.activity_id.in_(activity_ids))
+        .order_by(OwnerRequestReaction.created_at)
+    )
+    for activity_id, emoji, user_id in rows:
+        entry = result.setdefault(activity_id, {}).setdefault(
+            emoji, {"emoji": emoji, "count": 0, "mine": False}
+        )
+        entry["count"] = int(entry["count"]) + 1  # type: ignore[call-overload]
+        entry["mine"] = bool(entry["mine"]) or user_id == actor.id
+    return {key: list(value.values()) for key, value in result.items()}
+
+
+def toggle_reaction(
+    database: Session, actor: User, item: OwnerRequest, activity_id: str, emoji: str
+) -> OwnerRequestActivity:
+    entry = database.get(OwnerRequestActivity, activity_id)
+    if (
+        entry is None
+        or entry.request_id != item.id
+        or entry.kind != OwnerRequestActivityKind.COMMENT
+    ):
+        raise _not_found()
+    removed = database.execute(
+        delete(OwnerRequestReaction).where(
+            OwnerRequestReaction.activity_id == entry.id,
+            OwnerRequestReaction.user_id == actor.id,
+            OwnerRequestReaction.emoji == emoji,
+        )
+    )
+    if not removed.rowcount:
+        database.add(
+            OwnerRequestReaction(
+                activity_id=entry.id, user_id=actor.id, emoji=emoji, created_at=utc_now()
+            )
+        )
+    database.flush()
+    return entry
+
+
+def thank_author(database: Session, actor: User, item: OwnerRequest) -> None:
+    """The owner says «Спасибо» to the curator who filed the request; once per request."""
+    if not is_owner(actor):
+        raise ApiError(status.HTTP_403_FORBIDDEN, "forbidden", "Only the owner can say thanks")
+    if item.author_user_id == actor.id:
+        raise _invalid("own_request", "Cannot thank yourself")
+    already = database.scalar(
+        select(Notification.id).where(
+            Notification.kind == NotificationKind.THANKS.value,
+            Notification.target_id == item.id,
+            Notification.recipient_user_id == item.author_user_id,
+        )
+    )
+    if already is None:
+        notify(
+            database,
+            [item.author_user_id],
+            actor=actor,
+            kind=NotificationKind.THANKS,
+            target_type=NotificationTarget.OWNER_REQUEST,
+            target_id=item.id,
+            title=item.title,
+            student_id=item.student_id,
+        )
+
+
+def thanks_count(database: Session, actor: User) -> int:
+    ensure_admin(actor)
+    return (
+        database.scalar(
+            select(func.count()).where(
+                Notification.recipient_user_id == actor.id,
+                Notification.kind == NotificationKind.THANKS.value,
+            )
+        )
+        or 0
+    )

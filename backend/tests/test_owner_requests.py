@@ -177,6 +177,8 @@ def test_openapi_contains_owner_request_operations(business_api) -> None:
         ("post", f"{URL}/{{request_id}}/transition"),
         ("get", f"{URL}/{{request_id}}/activity"),
         ("post", f"{URL}/{{request_id}}/comments"),
+        ("post", f"{URL}/{{request_id}}/activity/{{activity_id}}/reactions"),
+        ("post", f"{URL}/{{request_id}}/thanks"),
     }
 
 

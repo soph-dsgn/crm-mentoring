@@ -21,6 +21,7 @@ class NotificationKind(enum.StrEnum):
     OWNER_REQUEST_CREATED = "owner_request_created"
     OWNER_REQUEST_STATUS = "owner_request_status"
     OWNER_REQUEST_COMMENT = "owner_request_comment"
+    THANKS = "thanks"
 
 
 class NotificationTarget(enum.StrEnum):

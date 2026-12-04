@@ -13,7 +13,8 @@ export type CurrentUser = {
   preferences?: UserPreferences
 }
 
-export type UserPreferences = { effects: boolean; greeting: boolean; weekly_summary: boolean }
+export type FocusOfDay = { day: string; task_ids: string[] }
+export type UserPreferences = { effects: boolean; greeting: boolean; weekly_summary: boolean; focus?: FocusOfDay | null }
 
 export type ApiErrorEnvelope = {
   error: {
@@ -38,7 +39,7 @@ export type SafeUser = CurrentUser & {
   deactivated_at: string | null
 }
 
-export type CuratorSummary = Pick<CurrentUser, 'id' | 'login' | 'display_name' | 'photo' | 'role' | 'is_owner' | 'is_active'>
+export type CuratorSummary = Pick<CurrentUser, 'id' | 'login' | 'display_name' | 'photo' | 'role' | 'is_owner' | 'is_active'> & { birthday?: string | null }
 
 export type TemporaryCredentialResponse = {
   user: SafeUser
