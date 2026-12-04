@@ -32,7 +32,7 @@ function studentFileErrorMessage(error: unknown): string {
 }
 
 /** Resume, portfolio and other files of a student, stored on the server and visible to everyone who opens the profile. */
-export default function StudentFilesPanel({ studentId, canManage }: { studentId: string; canManage: boolean }) {
+export default function StudentFilesPanel({ studentId, canManage, onDeleted }: { studentId: string; canManage: boolean; onDeleted?: (filename: string) => void }) {
   const [items, setItems] = useState<StudentFileRead[] | null>(null)
   const [kind, setKind] = useState<StudentFileKind>('resume')
   const [tag, setTag] = useState('')
@@ -80,6 +80,6 @@ export default function StudentFilesPanel({ studentId, canManage }: { studentId:
       <a className="icon-btn" href={studentFilesApi.contentUrl(item.id)} download={item.filename} aria-label={`Скачать ${item.filename}`} title="Скачать"><Download size={18}/></a>
       {canManage && <button className="icon-btn" type="button" aria-label={`Удалить файл ${item.filename}`} title="Удалить" onClick={() => setRemoving(item)}><Trash size={18}/></button>}
     </li>)}</ul> : <p className="student-files-empty">Файлов пока нет</p>}
-    <DeleteConfirmDialog open={Boolean(removing)} title="Удалить файл?" description={`Файл «${removing?.filename ?? ''}» будет удалён без возможности восстановления`} confirmLabel="Удалить файл" getErrorMessage={studentFileErrorMessage} onConfirm={async () => { if (!removing) return; await studentFilesApi.remove(removing.id); setItems(current => (current ?? []).filter(item => item.id !== removing.id)) }} onClose={() => setRemoving(null)}/>
+    <DeleteConfirmDialog open={Boolean(removing)} title="Удалить файл?" description={`Файл «${removing?.filename ?? ''}» будет удалён без возможности восстановления`} confirmLabel="Удалить файл" getErrorMessage={studentFileErrorMessage} onConfirm={async () => { if (!removing) return; await studentFilesApi.remove(removing.id); setItems(current => (current ?? []).filter(item => item.id !== removing.id)); onDeleted?.(removing.filename) }} onClose={() => setRemoving(null)}/>
   </section>
 }
