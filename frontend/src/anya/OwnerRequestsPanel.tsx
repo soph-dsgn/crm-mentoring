@@ -40,7 +40,10 @@ function dueState(item: OwnerRequestRead): string {
   return item.due_date < today() ? 'overdue' : item.due_date === today() ? 'today' : ''
 }
 
-export default function OwnerRequestsPanel({ data, requests, currentUserId, isOwner, onStudent, focusId = null, onFocused }: {
+export default function OwnerRequestsPanel({ data, requests, currentUserId, isOwner, onStudent, focusId = null, onFocused, createKey = 0, onCreateOpened }: {
+  /** Bumped by the command palette «Задача Ане» to open the new-request form once. */
+  createKey?: number
+  onCreateOpened?: () => void
   /** A request to open right away, e.g. from a notification; opened once it is in the list. */
   focusId?: string | null
   onFocused?: () => void
@@ -56,6 +59,7 @@ export default function OwnerRequestsPanel({ data, requests, currentUserId, isOw
   const [draft, setDraft] = useState<{ item: OwnerRequestRead | null; values: OwnerRequestInput } | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const opened = requests.items.find(item => item.id === openId) ?? null
+  useEffect(() => { if (createKey > 0) { setDraft({ item: null, values: { ...blank } }); onCreateOpened?.() } }, [createKey, onCreateOpened])
   useEffect(() => {
     if (!focusId || !requests.items.some(item => item.id === focusId)) return
     setOpenId(focusId); setFilter('all'); onFocused?.()

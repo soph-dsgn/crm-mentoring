@@ -3,9 +3,9 @@
 .toolbar-nav button.active { color:#111; background:rgba(255,255,255,.8); }
 .toolbar-nav button.active::after { display:none; }
 .toolbar-nav button svg { width:17px; height:17px; }
-.toolbar-search-results button { display:flex; flex-direction:column; gap:2px; }
-.toolbar-search-results button strong { font-size:14px; font-weight:600; }
-.toolbar-search-results button small { color:var(--ui-muted); font-size:12px; }
+.toolbar-search-results [role="option"] { display:flex; flex-direction:column; gap:2px; }
+.toolbar-search-results [role="option"] strong { font-size:14px; font-weight:600; }
+.toolbar-search-results [role="option"] small { color:var(--ui-muted); font-size:12px; }
 .collection-tabs { margin-bottom:12px; }
 .lifecycle-tabs { margin-top:0; }
 .task-detail { display:flex; flex-direction:column; gap:22px; }
@@ -333,3 +333,11 @@ html { scrollbar-gutter:stable; }
 @keyframes toast-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation:none; } }
 @media (max-width: 640px) { .toast-region { right:16px; left:16px; bottom:16px; width:auto; } }
+
+/* Command palette (Ctrl+K): the toolbar search grown into search across the workspace plus commands. */
+.command-palette { width: min(460px, calc(100vw - 32px)); }
+.command-palette .toolbar-search-results { max-height: min(60vh, 460px); overflow-y: auto; }
+.command-palette-section { display:block; margin:6px 0 2px; color:var(--ui-muted); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+.toolbar-search-results [role="option"]:has(.command-palette-section) { padding-top: 4px; }
+.command-palette-hint { margin: 6px 4px 0; padding-top: 6px; border-top: 1px solid var(--ui-line); color: var(--ui-muted); font-size: 11px; }
+.command-palette-hint kbd { display:inline-block; min-width:18px; margin-right:3px; padding:0 4px; border:1px solid var(--ui-line); border-radius:4px; font:inherit; text-align:center; }

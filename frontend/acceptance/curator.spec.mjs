@@ -9,7 +9,7 @@ const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}( 
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 // Menu items may carry a «требуют внимания: N» badge in their accessible name.
 const navButton = (page, name) => page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: new RegExp(`^${name}`) })
-const searchName = 'Поиск группы или ученика'
+const searchName = 'Поиск и команды'
 const accountMenu = page => page.getByRole('button', { name: /^Аккаунт:/ })
 const menuItem = (page, name) => page.getByRole('menuitem', { name, exact: true })
 async function openMenu(page, item) {
@@ -94,8 +94,8 @@ async function createGroup(page, name, checkInvalidDate = false) {
 
 async function findProfile(page, name) {
   await button(page, searchName).click()
-  await page.getByRole('textbox', { name: searchName }).fill(name)
-  await page.locator('.toolbar-search-results').getByRole('button', { name }).click()
+  await page.getByRole('combobox', { name: searchName }).fill(name)
+  await page.locator('.toolbar-search-results').getByRole('option', { name }).first().click()
   await expect(heading(page, name)).toBeVisible()
 }
 
@@ -140,7 +140,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await changeTemporaryPassword(owner, password)
     await expect(heading(owner, 'Мой день')).toBeVisible()
     await button(owner, searchName).click()
-    await owner.getByRole('textbox', { name: searchName }).fill('Локальная запись')
+    await owner.getByRole('combobox', { name: searchName }).fill('Локальная запись')
     await expect(owner.getByText('Ничего не найдено', { exact: true })).toBeVisible()
     await button(owner, searchName).click()
     const cookies = await ownerContext.cookies()
@@ -364,6 +364,18 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(heading(curator, 'Приёмочная встреча')).toBeVisible()
 
     await tab(curator, 'Стратегия').click()
+    // Hotkeys: N starts a task in the open strategy; Ctrl+K finds a task and Enter opens it.
+    await curator.keyboard.press('n')
+    const newTaskDialog = curator.getByRole('dialog', { name: 'Новая задача' })
+    await expect(newTaskDialog).toBeVisible()
+    await curator.keyboard.press('Escape')
+    await expect(newTaskDialog).toHaveCount(0)
+    await curator.keyboard.press('Control+k')
+    await curator.getByRole('combobox', { name: searchName }).fill('Знакомство с прог')
+    await curator.keyboard.press('Enter')
+    const foundTask = curator.getByRole('dialog', { name: 'Знакомство с программой' })
+    await expect(foundTask).toBeVisible()
+    await foundTask.getByLabel('Закрыть').click()
     await button(curator, 'Открыть задачу: Синтетическая задача').click()
     await button(curator, 'Передать Ане').click()
     const taskDialog = curator.getByRole('dialog', { name: 'Синтетическая задача' })
@@ -376,7 +388,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
 
     const transition = page => page.waitForResponse(response =>
       response.url().endsWith('/approval/transition') && response.request().method() === 'POST')
-    await button(owner, 'Обзор').click()
+    await button(owner, 'Мой день').click()
     await navButton(owner, 'Задачи Ани').click()
     await button(owner, 'Вернуть на доработку').click()
     await owner.getByLabel('Что нужно поправить').fill('Добавь пример')
@@ -392,7 +404,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     expect((await response).status()).toBe(200)
     await expect(button(curator, 'Согласовать')).toHaveCount(0)
 
-    await button(owner, 'Обзор').click()
+    await button(owner, 'Мой день').click()
     await navButton(owner, 'Задачи Ани').click()
     response = transition(owner)
     await button(owner, 'Согласовать').click()
