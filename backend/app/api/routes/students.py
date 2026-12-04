@@ -30,6 +30,7 @@ from app.modules.students.schemas import (
     StudentUpdate,
     TeamOffers,
     VersionRequest,
+    WeeklySummary,
 )
 from app.modules.students.service import (
     archive_student,
@@ -40,6 +41,7 @@ from app.modules.students.service import (
     team_offers,
     transfer_student,
     update_student,
+    weekly_summary,
 )
 from app.modules.users.models import UserRole
 
@@ -202,3 +204,12 @@ def team_offers_endpoint(request: Request, database: Database, context: QueryCon
     total, recent = team_offers(database, context.user, request_now(request).date())
     database.commit()
     return TeamOffers(total=total, last_30_days=recent)
+
+
+@router.get("/api/v1/me/weekly-summary", response_model=WeeklySummary)
+def weekly_summary_endpoint(
+    request: Request, database: Database, context: QueryContext
+) -> WeeklySummary:
+    summary = weekly_summary(database, context.user, request_now(request).date())
+    database.commit()
+    return WeeklySummary.model_validate(summary)

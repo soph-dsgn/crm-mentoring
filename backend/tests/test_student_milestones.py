@@ -67,3 +67,72 @@ def test_milestones_are_set_cleared_and_counted_for_the_team(business_api) -> No
 
     headers = authenticate(client, "learner")
     assert client.get("/api/v1/team/offers", headers=headers).status_code == 403
+
+
+def test_weekly_summary_counts_only_own_last_week(business_api) -> None:
+    from datetime import UTC, datetime, time
+
+    from app.modules.students.models import Student
+    from app.modules.users.audit import AuditAction, AuditEvent
+
+    client, factory = business_api
+    curator = add_user(client, factory, "weekly")
+    other = add_user(client, factory, "neighbour")
+    group = add_group(factory, curator, "Неделя")
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday() + 7)
+    last_week = datetime.combine(week_start + timedelta(days=2), time(12), tzinfo=UTC)
+    this_week = datetime.combine(week_start + timedelta(days=7), time(12), tzinfo=UTC)
+
+    headers = authenticate(client, curator.login)
+    student = client.post(
+        f"/api/v1/groups/{group.id}/students", json={"name": "Ученик"}, headers=headers
+    ).json()
+
+    def event(actor, action, details, created_at=last_week):
+        return AuditEvent(
+            actor_user_id=actor.id, action=action, details=details, created_at=created_at
+        )
+
+    with factory() as session:
+        session.get(Student, student["id"]).offer_on = week_start + timedelta(days=3)
+        done = {"task_id": "t1", "from": "in_progress", "to": "done"}
+        session.add_all(
+            [
+                event(curator, AuditAction.TASK_STATUS_CHANGED, done),
+                event(curator, AuditAction.TASK_STATUS_CHANGED, done),
+                event(curator, AuditAction.TASK_STATUS_CHANGED, {**done, "task_id": "t2"}),
+                event(curator, AuditAction.TASK_STATUS_CHANGED, {**done, "to": "paused"}),
+                event(
+                    curator, AuditAction.TASK_STATUS_CHANGED, {**done, "task_id": "t3"}, this_week
+                ),
+                event(other, AuditAction.TASK_STATUS_CHANGED, {**done, "task_id": "t4"}),
+                event(
+                    curator,
+                    AuditAction.HOMEWORK_TRANSITIONED,
+                    {"homework_id": "h1", "from": "submitted", "to": "accepted"},
+                ),
+                event(
+                    curator,
+                    AuditAction.STUDENT_UPDATED,
+                    {"student_id": student["id"], "fields": ["stage"], "automatic": True},
+                ),
+                event(
+                    curator,
+                    AuditAction.STUDENT_UPDATED,
+                    {"student_id": student["id"], "fields": ["offer_on"]},
+                ),
+            ]
+        )
+        session.commit()
+
+    summary = client.get("/api/v1/me/weekly-summary", headers=headers)
+    assert summary.status_code == 200, summary.text
+    assert summary.json() == {
+        "week_start": week_start.isoformat(),
+        "week_end": (week_start + timedelta(days=6)).isoformat(),
+        "tasks_done": 2,
+        "homeworks_accepted": 1,
+        "stages_passed": 1,
+        "offers": 1,
+    }

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import status
 from sqlalchemy import func, select, update
@@ -13,7 +13,7 @@ from app.modules.groups.models import Group, GroupStatus
 from app.modules.strategies.models import Strategy, StrategySection
 from app.modules.students.models import Student
 from app.modules.students.schemas import StudentCreate, StudentTransfer, StudentUpdate
-from app.modules.users.audit import AuditAction
+from app.modules.users.audit import AuditAction, AuditEvent
 from app.modules.users.models import User
 from app.modules.users.service import ensure_admin, record_audit
 
@@ -102,6 +102,64 @@ def team_offers(database: Session, actor: User, today: date) -> tuple[int, int]:
         or 0
     )
     return total, recent
+
+
+def weekly_summary(database: Session, actor: User, today: date) -> dict[str, object]:
+    """The actor's own last calendar week (Monday to Sunday), counted from the audit log."""
+    ensure_admin(actor)
+    week_start = today - timedelta(days=today.weekday() + 7)
+    week_end = week_start + timedelta(days=6)
+    start = datetime.combine(week_start, time.min, tzinfo=UTC)
+    events = database.scalars(
+        select(AuditEvent).where(
+            AuditEvent.actor_user_id == actor.id,
+            AuditEvent.created_at >= start,
+            AuditEvent.created_at < start + timedelta(days=7),
+            AuditEvent.action.in_(
+                [
+                    AuditAction.TASK_STATUS_CHANGED,
+                    AuditAction.HOMEWORK_TRANSITIONED,
+                    AuditAction.STUDENT_UPDATED,
+                ]
+            ),
+        )
+    )
+    tasks: set[object] = set()
+    homeworks: set[object] = set()
+    stages = 0
+    offer_students: set[str] = set()
+    for event in events:
+        details = event.details
+        if event.action == AuditAction.TASK_STATUS_CHANGED and details.get("to") == "done":
+            tasks.add(details.get("task_id"))
+        elif event.action == AuditAction.HOMEWORK_TRANSITIONED and details.get("to") == "accepted":
+            homeworks.add(details.get("homework_id"))
+        elif event.action == AuditAction.STUDENT_UPDATED:
+            fields = details.get("fields") or []
+            if details.get("automatic") and "stage" in fields:
+                stages += 1
+            if "offer_on" in fields:
+                offer_students.add(str(details.get("student_id")))
+    offers = 0
+    if offer_students:
+        offers = (
+            database.scalar(
+                select(func.count()).where(
+                    Student.id.in_(offer_students),
+                    Student.offer_on >= week_start,
+                    Student.offer_on <= week_end,
+                )
+            )
+            or 0
+        )
+    return {
+        "week_start": week_start,
+        "week_end": week_end,
+        "tasks_done": len(tasks),
+        "homeworks_accepted": len(homeworks),
+        "stages_passed": stages,
+        "offers": offers,
+    }
 
 
 def list_unassigned_students(database: Session, actor: User) -> list[Student]:

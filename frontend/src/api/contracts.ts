@@ -426,6 +426,7 @@ export type StrategyImportTask = {
 
 export type StrategyImportSection = { title: string; source_title?: string; tasks: StrategyImportTask[] }
 export type TeamOffers = { total: number; last_30_days: number }
+export type WeeklySummary = { week_start: string; week_end: string; tasks_done: number; homeworks_accepted: number; stages_passed: number; offers: number }
 export type StrategyImportProfile = { point_a?: string | null; point_b?: string | null; telegram?: string | null }
 export type StrategyImportWarning = { code: string; count: number; examples: string[] }
 

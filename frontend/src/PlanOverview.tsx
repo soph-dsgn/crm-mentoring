@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { TeamOffers } from './api/contracts'
+import type { TeamOffers, WeeklySummary } from './api/contracts'
 import { studentsApi } from './api/students'
 import { PlusIcon as Plus } from '@phosphor-icons/react'
 import { activeTasks, APPROVAL_STATUS, approvalState, dateLabel, groupProgress, needsAnyaApproval } from './data'
@@ -11,7 +11,7 @@ type Props = {
   onGroup: (id: string) => void; onStudent: (id: string) => void; onTask: (id: string) => void; onReview: (id: string) => void
   onNewGroup: () => void; onStrategies: () => void; onAnya: () => void; onHomework: () => void; canLaunch?: (group: Group) => boolean
   /** «Мой день»: who is looking, so the owner can switch between own students and everyone. */
-  userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date; showGreeting?: boolean
+  userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date; showGreeting?: boolean; showWeeklySummary?: boolean
 }
 type Row = { id: string; title: string; detail: string; actionLabel: string; action: () => void }
 
@@ -29,6 +29,7 @@ function Panel({ title, subtitle, rows, action, limit = 4, className = '' }: { t
 }
 
 const pluralWord = (count: number, one: string, few: string, many: string) => count % 10 === 1 && count % 100 !== 11 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many
+const WEEKLY_KEY = 'crm.weekly-summary.hidden'
 const plural = (count: number, one: string, few: string, many: string) => `${count} ${pluralWord(count, one, few, many)}`
 const studentCount = (count: number) => plural(count, 'ученик', 'ученика', 'учеников')
 const daysSince = (value: string, now: Date) => { const at = Date.parse(value); return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now.getTime() - at) / DAY_MS)) }
@@ -39,7 +40,7 @@ function greeting(now: Date): string {
   return hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 ? 'Добрый вечер' : 'Доброй ночи'
 }
 
-export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true }: Props) {
+export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true, showWeeklySummary = true }: Props) {
   const [scope, setScope] = useState<'mine' | 'all'>('all')
   const [teamOffers, setTeamOffers] = useState<TeamOffers | null>(null)
   useEffect(() => {
@@ -47,6 +48,17 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
     studentsApi.teamOffers(controller.signal).then(setTeamOffers).catch(() => undefined)
     return () => controller.abort()
   }, [])
+  // «Итоги недели» come on Monday and stay until hidden; one request a visit, nothing on other days.
+  const monday = now.getDay() === 1
+  const [week, setWeek] = useState<WeeklySummary | null>(null)
+  useEffect(() => {
+    if (!showWeeklySummary || !monday) return
+    const controller = new AbortController()
+    studentsApi.weeklySummary(controller.signal).then(summary => { if (localStorage.getItem(WEEKLY_KEY) !== summary.week_start) setWeek(summary) }).catch(() => undefined)
+    return () => controller.abort()
+  }, [showWeeklySummary, monday])
+  const hideWeek = () => { if (week) localStorage.setItem(WEEKLY_KEY, week.week_start); setWeek(null) }
+  const weekParts = week ? [week.tasks_done && plural(week.tasks_done, 'задача выполнена', 'задачи выполнены', 'задач выполнено'), week.homeworks_accepted && plural(week.homeworks_accepted, 'ДЗ принято', 'ДЗ принято', 'ДЗ принято'), week.stages_passed && plural(week.stages_passed, 'этап пройден', 'этапа пройдено', 'этапов пройдено'), week.offers && `${plural(week.offers, 'оффер', 'оффера', 'офферов')} 🎉`].filter(Boolean) : []
   const groups = isOwner && scope === 'mine' ? activeGroups.filter(group => group.curatorId === currentUserId) : activeGroups
   const studentIds = new Set(data.students.filter(s => !s.archivedAt && groups.some(g => g.id === s.groupId)).map(s => s.id))
   const tasks = activeTasks(data.tasks).filter(task => studentIds.has(task.studentId))
@@ -73,6 +85,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
       <div><h1>Мой день</h1><p className="overview-greeting">{showGreeting && `${greeting(now)}${name ? `, ${name}` : ''}! `}{summary || 'Срочного нет — можно спокойно двигать стратегии'}</p></div>
       {isOwner && <div className="tabs overview-scope" role="tablist" aria-label="Чьи ученики"><button role="tab" aria-selected={scope === 'all'} className={scope === 'all' ? 'selected' : ''} onClick={() => setScope('all')}>Все кураторы</button><button role="tab" aria-selected={scope === 'mine'} className={scope === 'mine' ? 'selected' : ''} onClick={() => setScope('mine')}>Мои ученики</button></div>}
     </div>
+    {week && <section className="weekly-summary" aria-label="Итоги недели"><div><strong>Итоги прошлой недели</strong><p>{weekParts.length ? weekParts.join(' · ') : 'Неделя была спокойной — новая начинается с чистого листа'}</p></div><button type="button" className="btn secondary" onClick={hideWeek}>Скрыть</button></section>}
     <div className="overview-status-strip" aria-label="Сводка дня">
       <button onClick={onHomework}><strong>{reviews.length}</strong><span>ждут проверки</span></button>
       <div><strong>{inProgress.length}</strong><span>в работе</span></div>

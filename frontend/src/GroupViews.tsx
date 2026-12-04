@@ -6,6 +6,8 @@ import Avatar from './Avatar'
 import { dateLabel, daysUntil, GROUP_STATUS, groupNextTask, groupProgress, nearestTask, positionsLabel, progress, STAGES, studentTasks, stageLabel } from './data'
 import type { AppData, Group, GroupStatus, Stage, Student } from './types'
 import { useCalmMotion } from './motion'
+import GroupGraduation from './GroupGraduation'
+import { confetti } from './delight'
 
 const order:GroupStatus[] = ['active','backlog','completed','archived']
 const plural = (n:number, one:string, few:string, many:string) => `${n} ${n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?few:many}`
@@ -64,17 +66,19 @@ function GroupCard({data,group,onOpen,onEdit,onStatus,onDelete,canWrite,mine=fal
   </article>
 }
 
-export function GroupDetailPage({data,group,onBack,backLabel='Все группы',onStudent,onNewStudent,onEditGroup,onStatus,canWrite=true}:{data:AppData;group:Group;onBack:()=>void;backLabel?:string;onStudent:(id:string)=>void;onNewStudent:()=>void;onEditGroup:()=>void;onStatus:(s:GroupStatus)=>void;canWrite?:boolean}) {
+export function GroupDetailPage({data,group,onBack,backLabel='Все группы',onStudent,onNewStudent,onEditGroup,onStatus,canWrite=true}:{data:AppData;group:Group;onBack:()=>void;backLabel?:string;onStudent:(id:string)=>void;onNewStudent:()=>void;onEditGroup:()=>void;onStatus:(s:GroupStatus)=>Promise<void>|void;canWrite?:boolean}) {
   const [stage,setStage]=useState<Stage|'all'>('all')
+  const [graduation,setGraduation]=useState(false)
+  const complete=()=>{void Promise.resolve(onStatus('completed')).then(()=>{setGraduation(true);confetti()}).catch(()=>undefined)}
   const all=data.students.filter(s=>s.groupId===group.id)
   const students=all.filter(s=>stage==='all'||(s.stageKnown!==false&&s.stage===stage))
   const hasTasks=data.tasks.some(task=>all.some(student=>student.id===task.studentId))
   return <><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> {backLabel}</button><div className="page-heading group-detail-heading editorial-page-head"><div><div className="eyebrow">{GROUP_STATUS[group.status]} · {fullDate(group.startsAt)} — {fullDate(group.endsAt)}{!canWrite?' · только просмотр':''}</div><h1>{group.name}</h1><p>{plural(all.length,'ученик','ученика','учеников')} · {hasTasks?`Прогресс ${groupProgress(data,group)}%`:'Стратегии пока пусты'}{group.serverBacked?' · встречи и ДЗ доступны в профилях учеников':''}{group.actualEndsAt?` · завершена ${fullDate(group.actualEndsAt)}`:''}</p></div>{canWrite&&<div className="heading-actions"><button className="btn secondary" onClick={onEditGroup}>Редактировать группу</button>{group.status!=='archived'&&<button className="btn dark" onClick={onNewStudent}><Plus size={18}/> Добавить ученика</button>}</div>}</div>
     <div className="roster-head"><div><h2>Ученики <span>{students.length}</span></h2></div><Select aria-label="Фильтр учеников по этапу" value={stage} onChange={e=>setStage(e.target.value as Stage|'all')}><option value="all">Все этапы</option>{STAGES.map(s=><option value={s.id} key={s.id}>{s.number}. {s.label}</option>)}</Select></div>
     {students.length?<div className="editorial-student-list">{students.map(s=><div key={s.id}><StudentCard student={s} data={data} onOpen={()=>onStudent(s.id)}/></div>)}</div>:<div className="profile-empty"><strong>{all.length?'На этом этапе учеников нет':'В группе пока нет учеников'}</strong><p>{all.length?'Выберите другой этап, чтобы увидеть учеников группы':'Добавьте ученика и начните готовить его профиль и стратегию'}</p></div>}
-    <div className="group-detail-bar"><span>{countdown(group)}</span>{canWrite&&<div>{group.status==='backlog'&&<button className="btn primary" onClick={()=>onStatus('active')}><Play size={16}/> Запустить группу</button>}{group.status==='active'&&<button className="btn primary" onClick={()=>onStatus('completed')}><CheckCircle size={16}/> Отметить завершённой</button>}{group.status==='completed'&&<button className="btn secondary" onClick={()=>onStatus('archived')}><Archive size={16}/> Переместить в архив</button>}{group.status==='archived'&&<button className="btn secondary" onClick={()=>onStatus(group.statusBeforeArchive||'completed')}><RotateCcw size={16}/> Восстановить</button>}</div>}</div>
+    <div className="group-detail-bar"><span>{countdown(group)}</span>{canWrite&&<div>{group.status==='backlog'&&<button className="btn primary" onClick={()=>onStatus('active')}><Play size={16}/> Запустить группу</button>}{group.status==='active'&&<button className="btn primary" onClick={complete}><CheckCircle size={16}/> Отметить завершённой</button>}{group.status==='completed'&&<><button className="btn secondary" onClick={()=>setGraduation(true)}>🎓 Итоги выпуска</button><button className="btn secondary" onClick={()=>onStatus('archived')}><Archive size={16}/> Переместить в архив</button></>}{group.status==='archived'&&<button className="btn secondary" onClick={()=>onStatus(group.statusBeforeArchive||'completed')}><RotateCcw size={16}/> Восстановить</button>}</div>}</div>
     {group.notes&&<div className="group-notes"><small>Заметки куратора</small><p>{group.notes}</p></div>}
-  </>
+  <GroupGraduation open={graduation} group={group} students={all.filter(s=>!s.archivedAt)} onClose={()=>setGraduation(false)}/></>
 }
 
 function StudentCard({student,data,onOpen}:{student:Student;data:AppData;onOpen:()=>void}) {

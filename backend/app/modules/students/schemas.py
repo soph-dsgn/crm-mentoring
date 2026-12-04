@@ -149,6 +149,15 @@ class TeamOffers(BaseModel):
     last_30_days: int
 
 
+class WeeklySummary(BaseModel):
+    week_start: date
+    week_end: date
+    tasks_done: int
+    homeworks_accepted: int
+    stages_passed: int
+    offers: int
+
+
 class VersionRequest(StrictModel):
     expected_version: int = Field(ge=1)
 
