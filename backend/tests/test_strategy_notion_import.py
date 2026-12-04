@@ -165,7 +165,7 @@ def test_preview_requires_write_access_csrf_and_pdf(strategy_api, fixture_pdf) -
     foreign_response = client.post(
         url, content=fixture_pdf, headers={**foreign_headers, **pdf_headers}
     )
-    assert foreign_response.status_code == 403
+    assert foreign_response.status_code == 404
 
     headers = authenticate(client, curator.login)
     no_csrf = client.post(
@@ -303,7 +303,7 @@ def test_apply_validates_payload_and_rbac(strategy_api, draft) -> None:
     client, _, _, _, foreign, student = _setup(strategy_api)
     url = f"/api/v1/students/{student.id}/strategy-import"
     headers = authenticate(client, foreign.login)
-    assert client.post(url, json=_apply_payload(draft), headers=headers).status_code == 403
+    assert client.post(url, json=_apply_payload(draft), headers=headers).status_code == 404
 
     invalid = _apply_payload(draft)
     invalid["sections"] = []

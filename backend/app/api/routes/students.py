@@ -145,7 +145,7 @@ def update_student_endpoint(
 def transfer_student_endpoint(
     payload: StudentTransfer,
     request: Request,
-    student: WritableStudent,
+    student: ReadableStudent,
     database: Database,
     context: MutationContext,
     _: SameOrigin,

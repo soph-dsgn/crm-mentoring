@@ -107,13 +107,17 @@ def test_owner_can_read_and_update_every_group(session: Session) -> None:
     assert can_update_student(graph["owner"], graph["foreign_profile"])
 
 
-def test_curator_reads_all_groups_but_updates_only_multiple_assigned_groups(
+def test_curator_reads_and_updates_only_own_groups(
     session: Session,
 ) -> None:
     graph = seed_access_graph(session)
     curator = graph["assigned"]
 
-    assert can_read_group(curator, graph["other_group"], session)
+    # Curators are isolated from each other: another curator's group and students are invisible.
+    assert can_read_group(curator, graph["assigned_group"], session)
+    assert not can_read_group(curator, graph["other_group"], session)
+    assert can_read_student(curator, graph["profile"])
+    assert not can_read_student(curator, graph["foreign_profile"])
     assert can_update_group(curator, graph["assigned_group"])
     assert can_update_group(curator, graph["second_assigned_group"])
     assert not can_update_group(curator, graph["other_group"])
@@ -208,11 +212,11 @@ def test_dependencies_hide_foreign_objects_and_reject_writes_to_readable_objects
     assert client.patch(f"/students/{graph['profile'].id}").status_code == 403
 
     app.dependency_overrides[require_business_user] = lambda: graph["assigned"]
-    assert client.get(f"/groups/{graph['other_group'].id}").status_code == 200
+    assert client.get(f"/groups/{graph['other_group'].id}").status_code == 404
     assert client.patch(f"/groups/{graph['assigned_group'].id}").status_code == 200
-    assert client.patch(f"/groups/{graph['other_group'].id}").status_code == 403
+    assert client.patch(f"/groups/{graph['other_group'].id}").status_code == 404
     assert client.patch(f"/students/{graph['profile'].id}").status_code == 200
-    assert client.patch(f"/students/{graph['foreign_profile'].id}").status_code == 403
+    assert client.patch(f"/students/{graph['foreign_profile'].id}").status_code == 404
     assert client.patch("/groups/missing-group").status_code == 404
     assert client.patch("/students/missing-student").status_code == 404
 

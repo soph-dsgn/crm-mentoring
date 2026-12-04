@@ -311,3 +311,8 @@ html { scrollbar-gutter:stable; }
 .notifications-note { overflow:hidden; color:#555b66; font-size:12px; line-height:16px; text-overflow:ellipsis; white-space:nowrap; }
 .notifications-panel small { color:var(--ui-muted); font-size:11px; }
 .notifications-empty { margin:0; padding:14px 12px 16px; color:var(--ui-muted); font-size:13px; line-height:18px; }
+
+/* Owner: groups grouped by curator */
+.curator-sections { display:grid; gap:28px; }
+.curator-section h3 { display:flex; align-items:baseline; gap:8px; margin:0 0 12px; font-size:16px; }
+.curator-section h3 span { color:var(--ui-muted); font-size:13px; font-weight:500; }

@@ -109,7 +109,8 @@ function App() {
   const assignableGroups = domainData.groups.filter(item => item.status !== 'archived' && canWriteGroup(currentUser,item))
   // A student without a group can be assigned by whoever may edit them; a grouped one moves between writable groups.
   const transferGroups = !student ? [] : !student.groupId
-    ? (student.serverBacked && canWriteStudent(currentUser,student,domainData.groups) ? assignableGroups : [])
+    // Students without a group are visible to every curator, and any of them may take one into their own group.
+    ? (student.serverBacked ? assignableGroups : [])
     : group && group.status !== 'archived' && canWriteGroup(currentUser,group) ? assignableGroups.filter(item => item.id !== group.id) : []
   const transferStudent = async () => {
     if (!student || !transferGroupId || formPendingRef.current) return

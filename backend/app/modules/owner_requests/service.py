@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import is_owner
+from app.modules.auth.authorization import can_read_group, can_read_student, is_owner
 from app.modules.auth.dependencies import utc_now
 from app.modules.groups.models import Group
 from app.modules.notifications.models import NotificationKind, NotificationTarget
@@ -106,16 +106,24 @@ def list_requests(
 
 
 def _links(
-    database: Session, student_id: str | None, group_id: str | None, *, fill_group: bool
+    database: Session,
+    actor: User,
+    student_id: str | None,
+    group_id: str | None,
+    *,
+    fill_group: bool,
 ) -> tuple[str | None, str | None]:
+    # A curator may link only students and groups they can see; others look missing.
     if student_id is not None:
         student = database.get(Student, student_id)
-        if student is None:
+        if student is None or not can_read_student(actor, student):
             raise _invalid("invalid_student", "Student not found")
         if group_id is None and fill_group:
             group_id = student.group_id
-    if group_id is not None and database.get(Group, group_id) is None:
-        raise _invalid("invalid_group", "Group not found")
+    if group_id is not None:
+        group = database.get(Group, group_id)
+        if group is None or not can_read_group(actor, group, database):
+            raise _invalid("invalid_group", "Group not found")
     return student_id, group_id
 
 
@@ -148,7 +156,7 @@ def create_request(database: Session, actor: User, payload: OwnerRequestCreate) 
     ensure_admin(actor)
     values = payload.model_dump()
     values["student_id"], values["group_id"] = _links(
-        database, payload.student_id, payload.group_id, fill_group=True
+        database, actor, payload.student_id, payload.group_id, fill_group=True
     )
     item = OwnerRequest(author_user_id=actor.id, **values)
     database.add(item)
@@ -195,6 +203,7 @@ def update_request(
     if "student_id" in values or "group_id" in values:
         values["student_id"], values["group_id"] = _links(
             database,
+            actor,
             values.get("student_id", item.student_id),
             values.get("group_id", item.group_id),
             fill_group=False,

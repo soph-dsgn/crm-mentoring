@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.modules.strategies.models import AnyaApproval, StrategyTask
+from app.modules.students.models import Student
 from app.modules.users.models import UserRole
 from tests.test_meetings_homeworks_api import (
     add_group,
@@ -93,15 +94,24 @@ def test_pages_cover_every_student_once_with_few_requests(learning_api) -> None:
     created = {add_student(factory, group, f"Ученик {index}").id for index in range(7)}
     other = add_user(client, factory, "other")
     foreign = add_student(factory, add_group(factory, other, "Чужая"), "Чужой ученик")
+    with factory.begin() as database:
+        unassigned = Student(name="Без группы", created_by_user_id=other.id)
+        database.add(unassigned)
+    owner = add_user(client, factory, "owner", owner=True)
     headers = authenticate(client, curator.login)
 
     items = all_pages(client, headers, limit=3)
 
     ids = [item["student_id"] for item in items]
     assert len(ids) == len(set(ids)) == 8
-    # Curators read every student, as with the single reads; writes stay scoped.
-    assert set(ids) == created | {foreign.id}
+    # A curator gets their own students and everyone without a group, never another's group.
+    assert set(ids) == created | {unassigned.id}
+    assert foreign.id not in ids
     assert all(item["strategy"] is None and item["tasks"] == [] for item in items)
+    owner_ids = {
+        item["student_id"] for item in all_pages(client, authenticate(client, owner.login))
+    }
+    assert owner_ids == created | {unassigned.id, foreign.id}
 
 
 def test_students_and_bad_cursors_are_rejected(learning_api) -> None:

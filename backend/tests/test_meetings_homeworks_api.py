@@ -251,9 +251,10 @@ def test_meeting_crud_rbac_and_archive(learning_api) -> None:
     assert created.status_code == 201, created.text
     meeting = created.json()
 
+    # Another curator's student does not exist for an outsider curator.
     outsider_headers = authenticate(client, outsider.login)
     assert (
-        client.get(f"/api/v1/meetings/{meeting['id']}", headers=outsider_headers).status_code == 200
+        client.get(f"/api/v1/meetings/{meeting['id']}", headers=outsider_headers).status_code == 404
     )
     assert (
         client.patch(
@@ -261,7 +262,7 @@ def test_meeting_crud_rbac_and_archive(learning_api) -> None:
             json={"expected_version": meeting["version"], "summary": "Подмена"},
             headers=outsider_headers,
         ).status_code
-        == 403
+        == 404
     )
 
     student_headers = authenticate(client, student_user.login)
@@ -561,7 +562,7 @@ def test_homework_student_scope_mass_assignment_and_private_history(learning_api
             "submitted",
             submission_text="Подмена",
         ).status_code
-        == 403
+        == 404
     )
 
     student_headers = authenticate(client, first_user.login)
@@ -684,7 +685,8 @@ def test_stale_versions_curator_reassignment_and_concurrent_submission(learning_
         json={"expected_version": homework["version"]},
         headers=curator_headers,
     )
-    assert denied.status_code == 403
+    # After reassignment the former curator no longer sees the student at all.
+    assert denied.status_code == 404
 
     first_client = TestClient(client.app)
     second_client = TestClient(client.app)

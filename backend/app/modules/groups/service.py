@@ -33,6 +33,9 @@ def list_groups(
     statement = select(Group)
     if actor.role is UserRole.STUDENT:
         statement = statement.join(Student).where(Student.user_id == actor.id)
+    elif not is_owner(actor):
+        # Curators do not see each other's groups.
+        statement = statement.where(Group.curator_id == actor.id)
     if lifecycle is not None:
         statement = statement.where(Group.status == lifecycle)
     if curator_id is not None and actor.role is UserRole.ADMIN:

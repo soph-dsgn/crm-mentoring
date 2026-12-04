@@ -235,14 +235,27 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await second.getByLabel('Имя и фамилия').fill('Вторая тестовая ученица')
     await button(second, 'Создать и заполнить стратегию').click()
     await expect(heading(second, 'Вторая тестовая ученица')).toBeVisible()
+    // Curators are isolated: another curator's group does not exist for them, in the API and on screen.
     const foreignGroup = await second.request.get(`https://localhost:8443/api/v1/groups/${sourceId}`)
-    const group = await foreignGroup.json()
+    expect(foreignGroup.status()).toBe(404)
     const csrf = (await secondContext.cookies()).find(cookie => cookie.name === 'kuratorskaya_csrf').value
     const foreignEdit = await second.request.patch(`https://localhost:8443/api/v1/groups/${sourceId}`, {
       headers: { Origin: 'https://localhost:8443', 'X-CSRF-Token': csrf },
-      data: { expected_version: group.version, name: 'Запрещённое изменение' },
+      data: { expected_version: 1, name: 'Запрещённое изменение' },
     })
-    expect(foreignEdit.status()).toBe(403)
+    expect(foreignEdit.status()).toBe(404)
+    const secondGroups = (await (await second.request.get('https://localhost:8443/api/v1/groups')).json()).items.map(item => item.name)
+    expect(secondGroups).toEqual(['Приёмочная группа 2'])
+    await button(second, 'Группы').click()
+    await expect(second.getByText('Приёмочная группа 1', { exact: true })).toHaveCount(0)
+    await button(owner, 'Группы').click()
+    // New groups start in the backlog; the owner sees them there, one section per curator.
+    await owner.locator('.lifecycle-tabs').getByRole('button', { name: /^Бэклог/ }).click()
+    for (const curatorName of ['acceptance.first', 'acceptance.second']) {
+      await expect(owner.getByRole('region', { name: `Куратор: ${curatorName}` })).toBeVisible()
+    }
+    await expect(owner.getByRole('region', { name: 'Куратор: acceptance.first' }).getByText('Приёмочная группа 1', { exact: true })).toBeVisible()
+    await expect(owner.getByRole('region', { name: 'Куратор: acceptance.second' }).getByText('Приёмочная группа 2', { exact: true })).toBeVisible()
     expect((await second.request.patch(`https://localhost:8443/api/v1/groups/${targetId}`, {
       headers: { Origin: 'https://localhost:8443' },
       data: { expected_version: 1, name: 'Без CSRF' },

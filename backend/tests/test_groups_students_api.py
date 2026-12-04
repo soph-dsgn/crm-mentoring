@@ -165,7 +165,7 @@ def test_group_creation_rejects_student_csrf_and_mass_assignment(business_api) -
         assert database.scalar(select(Group)) is None
 
 
-def test_admin_reads_all_groups_but_updates_only_assigned_group(business_api) -> None:
+def test_curator_sees_and_updates_only_own_groups(business_api) -> None:
     client, factory = business_api
     first = add_user(client, factory, "first")
     second = add_user(client, factory, "second")
@@ -186,9 +186,10 @@ def test_admin_reads_all_groups_but_updates_only_assigned_group(business_api) ->
     )
 
     assert listing.status_code == 200
-    assert {item["id"] for item in listing.json()["items"]} == {own.id, foreign.id}
+    # Curators do not see each other's groups; a foreign group looks missing.
+    assert {item["id"] for item in listing.json()["items"]} == {own.id}
     assert own_patch.status_code == 200
-    assert foreign_patch.status_code == 403
+    assert foreign_patch.status_code == 404
 
 
 def test_student_sees_only_own_group_and_profile(business_api) -> None:
@@ -448,8 +449,9 @@ def test_group_list_filters_paginates_and_rejects_invalid_cursor(business_api) -
     client, factory = business_api
     first = add_user(client, factory, "first")
     second = add_user(client, factory, "second")
+    add_group(factory, second, "Чужая группа")
     for index in range(3):
-        group = add_group(factory, first if index < 2 else second, f"Группа {index}")
+        group = add_group(factory, first, f"Группа {index}")
         if index == 1:
             with factory.begin() as database:
                 database.get(Group, group.id).status = GroupStatus.COMPLETED
@@ -676,12 +678,12 @@ def test_student_creation_scope_list_contract_and_validation(business_api) -> No
         headers=own_headers,
     )
 
-    assert foreign_create.status_code == 403
-    assert listing.status_code == 200
+    assert foreign_create.status_code == 404
+    assert listing.status_code == 404
     assert invalid_url.status_code == 422
     assert student_list.status_code == 403
     assert student_patch.status_code == 403
-    assert foreign_patch.status_code == 403
+    assert foreign_patch.status_code == 404
     assert server_managed_patch.status_code == 422
 
 

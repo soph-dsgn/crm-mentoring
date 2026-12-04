@@ -69,7 +69,7 @@ def test_only_archived_task_outside_homework_can_be_deleted(strategy_api) -> Non
         client.post(
             f"{url}/delete", json={"expected_version": archived["version"]}, headers=foreign_headers
         ).status_code
-        == 403
+        == 404
     )
     headers = authenticate(client, "curator")
     stale = client.post(f"{url}/delete", json={"expected_version": 1}, headers=headers)

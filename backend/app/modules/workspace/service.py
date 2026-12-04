@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
+from app.modules.auth.authorization import is_owner, student_read_condition
 from app.modules.homeworks.models import Homework, HomeworkItem
 from app.modules.meetings.models import Meeting
 from app.modules.strategies.models import AnyaApproval, Strategy, StrategySection, StrategyTask
@@ -26,9 +27,12 @@ from app.modules.workspace.schemas import WorkspaceStudentBundle
 def list_workspace_bundles(
     database: Session, actor: User, *, cursor: str | None, limit: int
 ) -> tuple[list[WorkspaceStudentBundle], str | None]:
-    # Curators and the owner read every student (see can_read_student); students have their cabinet.
+    # The owner reads everyone, a curator their own students and those without a group
+    # (see can_read_student); students have their cabinet.
     ensure_admin(actor)
     statement = select(Student.id).order_by(Student.id)
+    if not is_owner(actor):
+        statement = statement.where(student_read_condition(actor))
     cursor_id = decode_cursor(cursor)
     if cursor_id is not None:
         if database.get(Student, cursor_id) is None:

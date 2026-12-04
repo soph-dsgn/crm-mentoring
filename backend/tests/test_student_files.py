@@ -101,18 +101,22 @@ def test_files_are_validated_by_extension_content_and_size(business_api) -> None
     assert too_big.status_code == 413
 
 
-def test_only_writers_change_files_and_others_read(business_api) -> None:
+def test_other_curators_cannot_see_or_change_files(business_api) -> None:
     client, factory, curator, student = setup(business_api)
     other = add_user(client, factory, "other")
+    owner = add_user(client, factory, "owner", owner=True)
     item = upload(client, authenticate(client, curator.login), student.id, PDF, "cv.pdf").json()
 
     other_headers = authenticate(client, other.login)
-    assert upload(client, other_headers, student.id, PDF, "cv.pdf").status_code == 403
+    assert upload(client, other_headers, student.id, PDF, "cv.pdf").status_code == 404
     assert (
         client.delete(f"/api/v1/student-files/{item['id']}", headers=other_headers).status_code
-        == 403
+        == 404
     )
-    readable = client.get(f"/api/v1/student-files/{item['id']}/content", headers=other_headers)
+    hidden = client.get(f"/api/v1/student-files/{item['id']}/content", headers=other_headers)
+    assert hidden.status_code == 404
+    owner_headers = authenticate(client, owner.login)
+    readable = client.get(f"/api/v1/student-files/{item['id']}/content", headers=owner_headers)
     assert readable.status_code == 200
 
 

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import is_owner, student_write_condition
+from app.modules.auth.authorization import can_update_student, is_owner, student_write_condition
 from app.modules.groups.models import Group, GroupStatus
 from app.modules.strategies.models import Strategy, StrategySection
 from app.modules.students.models import Student
@@ -174,6 +174,10 @@ def transfer_student(
     if target is None:
         raise ApiError(404, "not_found", "Target group not found")
     if not is_owner(actor) and target.curator_id != actor.id:
+        raise ApiError(403, "forbidden", "Operation not permitted")
+    # Any curator may take a student without a group into their own group; a placed student
+    # moves only between groups of the same curator (or anywhere, by the owner).
+    if source_id is not None and not can_update_student(actor, student):
         raise ApiError(403, "forbidden", "Operation not permitted")
     # Lock both groups in the same order as a simultaneous reverse transfer. A student
     # without a group is placed into the target group only.
