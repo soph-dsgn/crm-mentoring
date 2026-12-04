@@ -320,7 +320,8 @@ def test_apply_validates_payload_and_rbac(strategy_api, draft) -> None:
     ("source", "stage"),
     [
         ("Вводная часть", "01 Введение"),
-        ("Тренировки", "02 Тренировки"),
+        ("Тренировки", "02 Практика"),
+        ("Практика", "02 Практика"),
         ("Часть 2", "03 Портфолио"),
         ("Отклики", "04 Отклики"),
         ("Свой раздел", "Свой раздел"),
@@ -352,7 +353,7 @@ def test_import_fills_base_stages_of_new_student(strategy_api, draft) -> None:
         ).all()
         assert [section.title for section in sections] == [
             "01 Введение",
-            "02 Тренировки",
+            "02 Практика",
             "03 Портфолио",
             "04 Отклики",
         ]
@@ -366,7 +367,7 @@ def test_import_fills_base_stages_of_new_student(strategy_api, draft) -> None:
         }
         assert counts == {
             "01 Введение": 0,
-            "02 Тренировки": 0,
+            "02 Практика": 0,
             "03 Портфолио": len(draft.sections[0].tasks),
             "04 Отклики": len(draft.sections[1].tasks),
         }

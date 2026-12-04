@@ -28,7 +28,9 @@ from app.modules.users.models import User, UserRole, user_role_type
 
 
 class StudentStage(enum.StrEnum):
+    # Programme stages 01–04: «Введение», «Практика», «Портфолио», «Отклики».
     START = "start"
+    TRAINING = "training"
     PORTFOLIO = "portfolio"
     SEARCH = "search"
 

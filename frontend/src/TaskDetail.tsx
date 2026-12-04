@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowSquareOutIcon, PaperPlaneTiltIcon, PencilSimpleIcon } from '@phosphor-icons/react'
 import TaskStatusSelect from './TaskStatusSelect'
-import { APPROVAL_STATUS, dateLabel, needsAnyaApproval, REVIEW_STATUS, STAGES } from './data'
+import { APPROVAL_STATUS, dateLabel, needsAnyaApproval, REVIEW_STATUS, stageLabel } from './data'
 import type { StrategyTask, StudyStatus } from './types'
 import { safeExternalUrl } from './safeExternalUrl'
 import { studyStatusOptions } from './strategies/strategyState'
@@ -38,7 +38,7 @@ export default function TaskDetail({task,studentName,groupName,sectionTitle,onSt
     {reviewLocked&&<div className="task-detail-review"><p className="task-detail-hint">Статус выполнения изменится после проверки домашнего задания</p>{onHomework&&<button className="btn secondary" onClick={onHomework}>{task.reviewStatus==='pending'?'Проверить работу':'Открыть доработку'} · {homeworkTitle}</button>}</div>}
     <div className="task-detail-facts">
       {sectionTitle&&<span>Раздел стратегии: {sectionTitle}</span>}
-      <span>Этап: {STAGES.find(stage=>stage.id===task.stage)?.label || 'Не указан'}</span>
+      <span>Этап: {stageLabel(task.stage) || 'Не указан'}</span>
       {task.owner!=='Не назначен'&&<span>Ответственная: {task.owner}</span>}
       {task.period&&<span>Период: {task.period}</span>}
     </div>

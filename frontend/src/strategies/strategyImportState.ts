@@ -58,7 +58,7 @@ export function sourceNameMismatch(draft: StrategyImportDraft, student: Student)
   return studentWords.some(word => normalize(sourceName).includes(word)) ? null : sourceName
 }
 
-export const BASE_STAGES = ['01 Введение', '02 Тренировки', '03 Портфолио', '04 Отклики'] as const
+export const BASE_STAGES = ['01 Введение', '02 Практика', '03 Портфолио', '04 Отклики'] as const
 
 export function buildImportPayload(draft: StrategyImportDraft, student: Student, selection: ProfileSelection, fileName: string, stageTitles: string[] = draft.sections.map(section => section.title)): StrategyImportApply {
   const profile: StrategyImportProfile = {}

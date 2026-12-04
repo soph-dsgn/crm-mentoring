@@ -1,7 +1,7 @@
 import type { GroupCreateRequest, GroupRead, GroupSummary, GroupUpdateRequest, StudentCreateRequest, StudentRead, StudentSummary, StudentUpdateRequest } from './contracts'
 import type { Group, Student } from '../types'
 
-const emptyLinks = () => ({ figma: '', portfolio: '', resume: '', telegram: '', notion: '' })
+const emptyLinks = () => ({ figma: '', portfolio: '', resume: '', telegram: '', notion: '', responses: '' })
 
 export function groupFromApi(group: GroupSummary | GroupRead): Group {
   const detail = group as Partial<GroupRead>
