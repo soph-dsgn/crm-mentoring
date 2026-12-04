@@ -32,7 +32,7 @@ import StudentAccountPanel from './accounts/StudentAccountPanel'
 import StudentFilesPanel from './files/StudentFilesPanel'
 import { ToastRegion } from './Toasts'
 import { useToasts } from './useToasts'
-import { configureDelight, confetti } from './delight'
+import { configureDelight, confetti, decorationAllowed } from './delight'
 import { useServerGroupsStudents } from './groups/useServerGroupsStudents'
 import { canWriteGroup, canWriteStudent, groupStudentErrorMessage, serverDomainData } from './groups/groupStudentState'
 import { ApiError } from './api/http'
@@ -60,6 +60,8 @@ const newGroup = (): Group => ({ id: uid(), name: '', startsAt: today(), endsAt:
 const newStudent = (groupId: string): Student => ({ id: uid(), groupId, name: '', age: null, photo: '', avatarIndex: -1, stage: 'start', startsAt: today(), level: '', desiredPosition: '', careerGoal: '', links: { ...blankLinks }, background: '', experience: '', strengths: '', growthAreas: '', difficulties: '', expectations: '', personalNotes: '', pointA: '', pointB: '', notes: '', strategyUpdatedAt: new Date().toISOString(), createdAt: new Date().toISOString() })
 const newTask = (studentId: string, order: number, stage: Stage): StrategyTask => ({ id: uid(), studentId, title: '', description: '', stage, status: 'backlog', studyStatus:'not_started', sectionId:'', period:'', materials:[], owner: 'Не назначен', dueAt: '', url: '', comments: '', order, blocker: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), reviewStatus:'none', approvalStatus:null, approvalType:'', approvalSentAt:'', approvalComment:'', history:[] })
 const learningUiError=(error:unknown)=>Object.assign(new Error(learningErrorMessage(error)),{cause:error})
+
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA']
 
 function App() {
   const currentUser = useCurrentUser()
@@ -104,6 +106,16 @@ function App() {
   const [focusRequestId, setFocusRequestId] = useState<string | null>(null)
   const [requestCreateKey, setRequestCreateKey] = useState(0)
   const hotkeyNewTask = useRef<(() => void) | undefined>(undefined)
+  // Easter eggs answer only an explicit action and stay silent when effects are off.
+  const easterEgg = useRef<(title: string) => void>(() => undefined)
+  easterEgg.current = title => { if (!decorationAllowed()) return; confetti(); toasts.show({ title }) }
+  const logoClicks = useRef<number[]>([])
+  const onLogoClick = () => {
+    const now = Date.now()
+    logoClicks.current = [...logoClicks.current.filter(at => now - at < 2000), now]
+    if (logoClicks.current.length >= 5) { logoClicks.current = []; easterEgg.current('✨ Звёздочка довольна — спасибо, что заботитесь об учениках') }
+  }
+  const konami = useRef(0)
   // Ctrl+K (⌘K) and «/» open the palette, «N» starts a task in the open strategy. Single keys are
   // ignored while typing or when a dialog is open.
   useEffect(() => {
@@ -112,6 +124,8 @@ function App() {
       const target = event.target as HTMLElement | null
       const typing = Boolean(target?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]'))
       if (typing || event.ctrlKey || event.metaKey || event.altKey || event.repeat || document.querySelector('[data-dialog-root]')) return
+      konami.current = event.code === KONAMI[konami.current] ? konami.current + 1 : event.code === KONAMI[0] ? 1 : 0
+      if (konami.current === KONAMI.length) { konami.current = 0; easterEgg.current('🎮 Секретный уровень открыт: +100 к терпению куратора') }
       if (event.key === '/') { event.preventDefault(); setSearchOpen(true) }
       else if (event.code === 'KeyN' && !event.shiftKey && hotkeyNewTask.current) { event.preventDefault(); hotkeyNewTask.current() }
     }
@@ -312,7 +326,7 @@ function App() {
   return <div className={`app-shell ${page === 'overview' ? 'overview-shell' : ''}`}>
     <FlowBackground className="app-flow-background"/>
     <header className="workspace-toolbar">
-      <div className="workspace-toolbar-left"><button className="brand-logo" aria-label="Кураторская — обзор" title="Обзор" onClick={() => openPage('overview')}><img src="/brand-star.svg" width="28" height="28" alt=""/><span>Кураторская</span></button></div>
+      <div className="workspace-toolbar-left"><button className="brand-logo" aria-label="Кураторская — обзор" title="Обзор" onClick={() => { openPage('overview'); onLogoClick() }}><img src="/brand-star.svg" width="28" height="28" alt=""/><span>Кураторская</span></button></div>
       <nav className="toolbar-nav" aria-label="Основная навигация">{visibleNav.map(({ id, label, icon: Icon }) => { const badge=navBadges[id]; return <button key={id} className={page === id ? 'active' : ''} aria-current={page===id?'page':undefined} onClick={() => openPage(id)}><Icon size={17}/><span>{label}</span>{badge?<i className="toolbar-badge" aria-label={`требуют действия: ${badge}`}>{badge}</i>:null}</button> })}</nav>
       <div className="workspace-toolbar-right"><button className="toolbar-icon" aria-label="Поиск и команды" aria-keyshortcuts="Control+K /" title="Поиск и команды · Ctrl+K" onMouseDown={event => event.preventDefault()} onClick={() => setSearchOpen(v => !v)}><Search size={16} weight="regular"/></button><NotificationsBell userId={currentUser.id} onOpen={openNotification}/><AccountMenu user={currentUser} logoutPending={logoutPending} onOpen={target => openPage(target)} onLogout={() => { setLogoutPending(true); void logout().catch(() => setNotice({title:'Не удалось выйти',description:'Сессия остаётся активной. Проверьте соединение с сервером и повторите попытку'})).finally(() => setLogoutPending(false)) }}/></div>
       <AnimatePresence initial={false}>{searchOpen && <CommandPalette key="search" data={domainData} requests={ownerRequests.items} commands={paletteCommands} onStudent={id => openStudent(id)} onGroup={openGroup} onTask={openTask} onHomework={openReview} onRequest={openRequest} onClose={() => setSearchOpen(false)}/>}</AnimatePresence>

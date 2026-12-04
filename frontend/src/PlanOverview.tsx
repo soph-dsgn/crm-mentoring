@@ -99,17 +99,17 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
 
   return <div className="workspace-board overview-workspace">
     <div className="board-heading overview-day-heading">
-      <div><h1>Мой день</h1><p className="overview-greeting">{showGreeting && `${greeting(now)}${name ? `, ${name}` : ''}! `}{summary || 'Срочного нет — можно спокойно двигать стратегии'}</p></div>
+      <div><h1>Мой день</h1><p className="overview-greeting">{showGreeting && `${greeting(now)}${name ? `, ${name}` : ''}! `}{summary || (now.getDay() === 5 && now.getHours() >= 17 ? 'Срочного нет — хороших выходных! 🌿' : 'Срочного нет — можно спокойно двигать стратегии')}</p></div>
       {isOwner && <div className="tabs overview-scope" role="tablist" aria-label="Чьи ученики"><button role="tab" aria-selected={scope === 'all'} className={scope === 'all' ? 'selected' : ''} onClick={() => setScope('all')}>Все кураторы</button><button role="tab" aria-selected={scope === 'mine'} className={scope === 'mine' ? 'selected' : ''} onClick={() => setScope('mine')}>Мои ученики</button></div>}
     </div>
     {week && <section className="weekly-summary" aria-label="Итоги недели"><div><strong>Итоги прошлой недели</strong><p>{weekParts.length ? weekParts.join(' · ') : 'Неделя была спокойной — новая начинается с чистого листа'}</p></div><button type="button" className="btn secondary" onClick={hideWeek}>Скрыть</button></section>}
     {(ownBirthday || colleagues.length > 0) && <p className="birthday-banner" role="status">🎂 {ownBirthday ? `С днём рождения${name ? `, ${name}` : ''}! Пусть сегодня всё получается легко${colleagues.length ? '. ' : ''}` : ''}{colleagues.length ? `Сегодня день рождения у ${colleagues.join(', ')} — можно поздравить` : ''}</p>}
     <div className="overview-status-strip" aria-label="Сводка дня">
-      <button onClick={onHomework}><strong>{reviews.length}</strong><span>ждут проверки</span></button>
-      <div><strong>{inProgress.length}</strong><span>в работе</span></div>
+      <button onClick={onHomework}><strong key={reviews.length} className="count-roll">{reviews.length}</strong><span>ждут проверки</span></button>
+      <div><strong key={inProgress.length} className="count-roll">{inProgress.length}</strong><span>в работе</span></div>
       <div><strong>{quiet.length + needsCare.length}</strong><span>давно без движения</span></div>
       {teamOffers && teamOffers.total > 0 && <div className="overview-offers"><strong>{teamOffers.total}</strong><span>{pluralWord(teamOffers.total, 'оффер', 'оффера', 'офферов')} у команды{teamOffers.last_30_days ? ` · +${teamOffers.last_30_days} за месяц` : ''}</span></div>}
-      <button onClick={onAnya}><strong>{anyaRows.length}</strong><span>{isOwner ? 'ждут вашего решения' : 'по согласованиям'}</span></button>
+      <button onClick={onAnya}><strong key={anyaRows.length} className="count-roll">{anyaRows.length}</strong><span>{isOwner ? 'ждут вашего решения' : 'по согласованиям'}</span></button>
     </div>
     <div className="overview-grid">
       {onFocus && <FocusOfDay tasks={tasks} pinned={pinned} person={person} onTask={onTask} onSave={onFocus}/>}

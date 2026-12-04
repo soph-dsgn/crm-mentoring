@@ -188,7 +188,7 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
         <h3>История и комментарии</h3>
         {activityError && <p className="form-error" role="alert">{activityError}</p>}
         {activity === null && !activityError && <p className="muted">Загружаем…</p>}
-        {activity?.length === 0 && <p className="muted">Пока без комментариев</p>}
+        {activity?.length === 0 && <p className="muted">Пока без комментариев — можно начать разговор первым</p>}
         {activity?.map(entry => <article key={entry.id} className={`owner-request-entry ${entry.kind}`}>
           <header><strong>{entry.author_name}</strong><time dateTime={entry.created_at}>{new Date(entry.created_at.endsWith('Z') || entry.created_at.includes('+') ? entry.created_at : `${entry.created_at}Z`).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></header>
           {entry.kind === 'status' && entry.to_status && <p className="owner-request-transition">{entry.from_status ? `${OWNER_REQUEST_STATUS[entry.from_status]} → ` : ''}{OWNER_REQUEST_STATUS[entry.to_status]}</p>}

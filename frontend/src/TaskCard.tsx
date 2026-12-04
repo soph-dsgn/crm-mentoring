@@ -36,7 +36,7 @@ export default function TaskCard({ task, selected, onSelect, onOpen, onStatus, s
     </label>}
     <div className="task-card-content">
       <button className="task-card-open" onClick={onOpen} aria-label={openLabel}>
-        {!hideTitle && <strong>{task.title}</strong>}
+        {!hideTitle && <strong>{task.studyStatus === 'done' && <svg className="task-done-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>}{task.title}</strong>}
         {task.description && <span className="task-card-description">{task.description}</span>}
         {hideTitle && !task.description && <span className="task-card-untitled-action">Открыть задачу</span>}
       </button>
