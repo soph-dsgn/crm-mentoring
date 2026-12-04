@@ -1,4 +1,4 @@
-import type { ChangePasswordRequest, CurrentUser, LoginRequest } from './contracts'
+import type { ChangePasswordRequest, CurrentUser, LoginRequest, UserPreferences } from './contracts'
 import { apiRequest } from './http'
 
 const AUTH_BASE = '/api/v1/auth'
@@ -13,7 +13,7 @@ export const authApi = {
   logout(signal?: AbortSignal) {
     return apiRequest<void>(`${AUTH_BASE}/logout`, { method: 'POST', signal }, { notifyUnauthorized: false })
   },
-  updateMe(changes: { display_name?: string; photo?: string }, signal?: AbortSignal) {
+  updateMe(changes: { display_name?: string; photo?: string; birth_date?: string | null; preferences?: Partial<UserPreferences> }, signal?: AbortSignal) {
     return apiRequest<CurrentUser>(`${AUTH_BASE}/me`, { method: 'PATCH', body: changes, signal })
   },
   changePassword(payload: ChangePasswordRequest, signal?: AbortSignal) {

@@ -9,7 +9,7 @@ type Props = {
   onGroup: (id: string) => void; onStudent: (id: string) => void; onTask: (id: string) => void; onReview: (id: string) => void
   onNewGroup: () => void; onStrategies: () => void; onAnya: () => void; onHomework: () => void; canLaunch?: (group: Group) => boolean
   /** «Мой день»: who is looking, so the owner can switch between own students and everyone. */
-  userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date
+  userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date; showGreeting?: boolean
 }
 type Row = { id: string; title: string; detail: string; actionLabel: string; action: () => void }
 
@@ -36,7 +36,7 @@ function greeting(now: Date): string {
   return hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 ? 'Добрый вечер' : 'Доброй ночи'
 }
 
-export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date() }: Props) {
+export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true }: Props) {
   const [scope, setScope] = useState<'mine' | 'all'>('all')
   const groups = isOwner && scope === 'mine' ? activeGroups.filter(group => group.curatorId === currentUserId) : activeGroups
   const studentIds = new Set(data.students.filter(s => !s.archivedAt && groups.some(g => g.id === s.groupId)).map(s => s.id))
@@ -60,7 +60,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
 
   return <div className="workspace-board overview-workspace">
     <div className="board-heading overview-day-heading">
-      <div><h1>Мой день</h1><p className="overview-greeting">{greeting(now)}{name ? `, ${name}` : ''}! {summary || 'Срочного нет — можно спокойно двигать стратегии'}</p></div>
+      <div><h1>Мой день</h1><p className="overview-greeting">{showGreeting && `${greeting(now)}${name ? `, ${name}` : ''}! `}{summary || 'Срочного нет — можно спокойно двигать стратегии'}</p></div>
       {isOwner && <div className="tabs overview-scope" role="tablist" aria-label="Чьи ученики"><button role="tab" aria-selected={scope === 'all'} className={scope === 'all' ? 'selected' : ''} onClick={() => setScope('all')}>Все кураторы</button><button role="tab" aria-selected={scope === 'mine'} className={scope === 'mine' ? 'selected' : ''} onClick={() => setScope('mine')}>Мои ученики</button></div>}
     </div>
     <div className="overview-status-strip" aria-label="Сводка дня">

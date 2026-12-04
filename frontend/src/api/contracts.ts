@@ -9,7 +9,11 @@ export type CurrentUser = {
   is_owner: boolean
   must_change_password: boolean
   is_active: boolean
+  birth_date?: string | null
+  preferences?: UserPreferences
 }
+
+export type UserPreferences = { effects: boolean; greeting: boolean; weekly_summary: boolean }
 
 export type ApiErrorEnvelope = {
   error: {

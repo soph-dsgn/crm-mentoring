@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     String,
@@ -75,6 +77,12 @@ class User(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Shown to colleagues as a birthday banner; optional and set by the user only.
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    # Personal UI settings stored per user so they follow them across devices.
+    preferences: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict, server_default="{}"
+    )
 
     curated_groups: Mapped[list[Group]] = relationship(
         back_populates="curator",

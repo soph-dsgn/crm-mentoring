@@ -1,6 +1,9 @@
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 from app.modules.users.models import UserRole
+from app.modules.users.schemas import Preferences
 
 
 class LoginRequest(BaseModel):
@@ -22,3 +25,5 @@ class CurrentUserResponse(BaseModel):
     is_owner: bool
     must_change_password: bool
     is_active: bool
+    birth_date: date | None = None
+    preferences: Preferences = Field(default_factory=Preferences)

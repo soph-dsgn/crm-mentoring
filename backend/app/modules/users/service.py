@@ -22,6 +22,7 @@ from app.modules.groups.models import Group
 from app.modules.students.models import Student
 from app.modules.users.audit import AuditAction, AuditEvent
 from app.modules.users.models import User, UserRole
+from app.modules.users.schemas import ProfileUpdate
 
 
 def _forbidden() -> ApiError:
@@ -266,6 +267,15 @@ def rename_user(
         target.photo = photo
     record_audit(database, actor=actor, action=AuditAction.USER_RENAMED, target_user_id=target.id)
     return target
+
+
+def update_own_settings(user: User, payload: ProfileUpdate) -> None:
+    """Birthday and display preferences are personal: only the user changes them."""
+    if "birth_date" in payload.model_fields_set:
+        user.birth_date = payload.birth_date
+    if payload.preferences is not None:
+        changes = payload.preferences.model_dump(exclude_none=True)
+        user.preferences = {**(user.preferences or {}), **changes}
 
 
 def _resettable_user(database: Session, actor: User, user_id: str) -> User:

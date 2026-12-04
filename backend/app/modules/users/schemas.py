@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -32,16 +32,37 @@ Photo = Annotated[
 ]
 
 
+class Preferences(BaseModel):
+    """«Праздничные эффекты»: the master switch also turns off easter eggs and decoration."""
+
+    effects: bool = True
+    greeting: bool = True
+    weekly_summary: bool = True
+
+
+class PreferencesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    effects: bool | None = None
+    greeting: bool | None = None
+    weekly_summary: bool | None = None
+
+
 class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayName | None = None
     photo: Photo | None = None
+    # Explicit null clears the date.
+    birth_date: date | None = None
+    preferences: PreferencesUpdate | None = None
 
     @model_validator(mode="after")
     def validate_change(self) -> ProfileUpdate:
-        if self.display_name is None and self.photo is None:
+        if not self.model_fields_set:
             raise ValueError("At least one field must be changed")
+        if self.birth_date is not None and not date(1900, 1, 1) <= self.birth_date <= date.today():
+            raise ValueError("Birth date is out of range")
         return self
 
 

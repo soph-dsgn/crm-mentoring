@@ -341,3 +341,18 @@ html { scrollbar-gutter:stable; }
 .toolbar-search-results [role="option"]:has(.command-palette-section) { padding-top: 4px; }
 .command-palette-hint { margin: 6px 4px 0; padding-top: 6px; border-top: 1px solid var(--ui-line); color: var(--ui-muted); font-size: 11px; }
 .command-palette-hint kbd { display:inline-block; min-width:18px; margin-right:3px; padding:0 4px; border:1px solid var(--ui-line); border-radius:4px; font:inherit; text-align:center; }
+
+/* «Мой профиль» → «Приятные мелочи» */
+.my-account-settings { margin-top:16px; gap:16px; }
+.my-account-settings h2 { margin:0; font-size:18px; }
+.my-account-toggles { display:grid; gap:10px; }
+.my-account-toggle { display:flex; align-items:flex-start; gap:12px; cursor:pointer; }
+.my-account-toggle input { margin-top:3px; width:18px; height:18px; accent-color:var(--ui-text); }
+.my-account-toggle span { display:grid; gap:2px; }
+.my-account-toggle strong { font-size:14px; }
+.my-account-toggle small, .my-account-birthday small { color:var(--ui-muted); font-size:12px; line-height:17px; }
+.my-account-birthday { max-width:420px; }
+.my-account-birthday-row { display:flex; gap:10px; align-items:center; }
+
+/* Decorative effects: one temporary canvas, never in the way of the pointer. */
+.delight-canvas { position:fixed; inset:0; width:100vw; height:100vh; z-index:1400; pointer-events:none; }
