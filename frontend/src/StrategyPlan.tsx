@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CaretDownIcon as ChevronDown, FileArrowUpIcon as FileArrowUp, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashIcon as Trash } from '@phosphor-icons/react'
+import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CaretDownIcon as ChevronDown, CopySimpleIcon as CopySimple, FileArrowUpIcon as FileArrowUp, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashIcon as Trash } from '@phosphor-icons/react'
 import Select from './Select'
 import TaskCard from './TaskCard'
 import { copyText } from './clipboard'
@@ -15,7 +15,7 @@ type Props = {
   onAddTask: (sectionId:string)=>void
   onAddSection: (title:string)=>void|Promise<void>; onRenameSection: (id:string,title:string)=>void|Promise<void>
   onDeleteSection: (id:string)=>void|Promise<void>; onMoveTask: (task:StrategyTask,delta:number)=>void
-  onMoveSection?: (section:StrategySection,delta:number)=>void; onCreateStrategy?:()=>void; onImportStrategy?:()=>void
+  onMoveSection?: (section:StrategySection,delta:number)=>void; onCreateStrategy?:()=>void; onImportStrategy?:()=>void; onTemplateStrategy?:()=>void; onSaveTemplate?:()=>void
   onRestoreTask?: (task:StrategyTask)=>void; onDeleteTask?: (task:StrategyTask)=>void
   onChangeSection: (id:string,sectionId:string)=>void
   onGenerate: (ids:string[],title:string,text:string)=>string|Promise<string>
@@ -48,7 +48,7 @@ function QuickAdd({sectionTitle,onAdd,focusKey}:{sectionTitle:string;onAdd:(titl
   </form>
 }
 
-export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus,onAddTask,onAddSection,onRenameSection,onDeleteSection,onMoveTask,onMoveSection,onChangeSection,onGenerate,onUpdateHomework,canEdit=true,serverManaged=false,hasStrategy=true,onCreateStrategy,onImportStrategy,onRestoreTask,onDeleteTask,onQuickAdd,quickFillKey=0}:Props) {
+export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus,onAddTask,onAddSection,onRenameSection,onDeleteSection,onMoveTask,onMoveSection,onChangeSection,onGenerate,onUpdateHomework,canEdit=true,serverManaged=false,hasStrategy=true,onCreateStrategy,onImportStrategy,onTemplateStrategy,onSaveTemplate,onRestoreTask,onDeleteTask,onQuickAdd,quickFillKey=0}:Props) {
   const [focusRequest,setFocusRequest] = useState(quickFillKey)
   useEffect(()=>{if(quickFillKey)setFocusRequest(quickFillKey)},[quickFillKey])
   const [collapsed,setCollapsed] = useState<string[]>([])
@@ -114,15 +114,16 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
     finally { draftPendingRef.current=false;setDraftPending(false) }
   }
 
-  if(serverManaged&&!hasStrategy)return <div className="study-plan"><div className="profile-empty"><strong>Стратегия пока не создана</strong><p>{canEdit?'Импортируйте стратегию из Notion или создайте пустую и добавьте разделы вручную':'Куратор ещё не создал стратегию для этого профиля'}</p>{canEdit&&<div className="profile-empty-actions">{onImportStrategy&&<button className="btn dark" onClick={onImportStrategy}><FileArrowUp size={17}/> Импортировать из Notion</button>}{onCreateStrategy&&<button className="btn secondary" onClick={onCreateStrategy}>Создать пустую</button>}</div>}</div></div>
+  if(serverManaged&&!hasStrategy)return <div className="study-plan"><div className="profile-empty"><strong>Стратегия пока не создана</strong><p>{canEdit?'Импортируйте стратегию из Notion или создайте пустую и добавьте разделы вручную':'Куратор ещё не создал стратегию для этого профиля'}</p>{canEdit&&<div className="profile-empty-actions">{onImportStrategy&&<button className="btn dark" onClick={onImportStrategy}><FileArrowUp size={17}/> Импортировать из Notion</button>}{serverManaged&&onTemplateStrategy&&<button className="btn secondary" onClick={onTemplateStrategy}><CopySimple size={17}/> Из шаблона</button>}{onCreateStrategy&&<button className="btn secondary" onClick={onCreateStrategy}>Создать пустую</button>}</div>}</div></div>
 
   return <div className="study-plan">
     <div className="study-plan-head">
       <div className="study-plan-identity"><div><h2>Индивидуальная стратегия</h2><p>{student.stageKnown===false?'Этап не указан':stageLabel(student.stage)}</p></div></div>
+      {onSaveTemplate&&tasks.length>0&&selected.length===0&&<button className="btn secondary" onClick={onSaveTemplate}><CopySimple size={17}/> Сохранить как шаблон</button>}
       {selected.length>0&&<button className="btn dark" disabled={draftPending} onClick={()=>void generate()}>{draftPending?'Создаём черновик…':`Сформировать ДЗ · ${selected.length}`}</button>}
     </div>
     {sourceFile&&<p className="study-source">Исходный PDF хранится у оператора</p>}
-    {canEdit&&tasks.length===0&&ordered.length>0&&(onImportStrategy||onQuickAdd)&&<div className="study-start" role="group" aria-label="Как заполнить стратегию">
+    {canEdit&&tasks.length===0&&ordered.length>0&&(onImportStrategy||onQuickAdd||onTemplateStrategy)&&<div className="study-start" role="group" aria-label="Как заполнить стратегию">
       <div><strong>Стратегия пока пуста</strong><p>Выберите способ заполнения. Базовые этапы уже созданы</p></div>
       <div className="study-start-actions">{onQuickAdd&&<button className="btn dark" onClick={()=>{setCollapsed([]);setFocusRequest(value=>value+1)}}><Pencil size={17}/> Заполнить в CRM</button>}{serverManaged&&onImportStrategy&&<button className="btn secondary" onClick={onImportStrategy}><FileArrowUp size={17}/> Импортировать из Notion</button>}</div>
     </div>}

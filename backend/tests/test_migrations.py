@@ -55,6 +55,7 @@ def test_initial_migration_upgrade_and_downgrade_clean_sqlite(tmp_path: Path) ->
             "strategies",
             "strategy_sections",
             "strategy_tasks",
+            "strategy_templates",
             "student_files",
             "students",
             "task_history",

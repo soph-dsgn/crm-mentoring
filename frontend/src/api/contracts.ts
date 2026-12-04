@@ -435,3 +435,7 @@ export type StrategyImportApply = {
 }
 
 export type StrategyImportResult = { strategy: StrategyRead; student_version: number; section_count: number; task_count: number }
+export type StrategyTemplateTask = { title: string; description: string; period_text: string; materials: string[]; priority: '' | 'low' | 'medium' | 'high' }
+export type StrategyTemplateRead = { id: string; name: string; author_user_id: string; author_name: string; created_at: string; task_count: number; sections: { title: string; tasks: StrategyTemplateTask[] }[] }
+export type StrategyTemplateSource = { template_id: string } | { source_student_id: string }
+export type StrategyTemplateApplyResult = { strategy: StrategyRead; section_count: number; task_count: number }

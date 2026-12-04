@@ -348,6 +348,7 @@ def test_openapi_contains_groups_and_students_operations(business_api) -> None:
         ("post", "/api/v1/students/{student_id}/strategy"),
         ("post", "/api/v1/students/{student_id}/strategy-import/preview"),
         ("post", "/api/v1/students/{student_id}/strategy-import"),
+        ("post", "/api/v1/students/{student_id}/strategy-template"),
         ("post", "/api/v1/students"),
         ("get", "/api/v1/students/unassigned"),
         ("get", "/api/v1/students/{student_id}/meetings"),

@@ -258,3 +258,51 @@ class StrategyImportResult(BaseModel):
     student_version: int
     section_count: int
     task_count: int
+
+
+class TemplateTask(StrictModel):
+    title: Title
+    description: LongText = ""
+    period_text: ShortText = ""
+    materials: list[ShortText] = Field(default_factory=list, max_length=100)
+    priority: Priority = ""
+
+
+class TemplateSection(StrictModel):
+    title: Title
+    tasks: list[TemplateTask] = Field(default_factory=list, max_length=500)
+
+
+class StrategyTemplateCreate(StrictModel):
+    name: Title
+
+
+class StrategyTemplateRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    author_user_id: str
+    author_name: str
+    created_at: datetime
+    task_count: int
+    sections: list[TemplateSection]
+
+
+class StrategyTemplateApply(StrictModel):
+    """Fill an empty strategy from a shared template or from another student's strategy."""
+
+    template_id: str | None = Field(default=None, min_length=1, max_length=36)
+    source_student_id: str | None = Field(default=None, min_length=1, max_length=36)
+
+    @model_validator(mode="after")
+    def one_source(self) -> StrategyTemplateApply:
+        if (self.template_id is None) == (self.source_student_id is None):
+            raise ValueError("Pass exactly one of template_id or source_student_id")
+        return self
+
+
+class StrategyTemplateApplyResult(BaseModel):
+    strategy: StrategyRead
+    section_count: int
+    task_count: int

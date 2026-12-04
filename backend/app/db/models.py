@@ -26,6 +26,7 @@ from app.modules.strategies.models import (
     Strategy,
     StrategySection,
     StrategyTask,
+    StrategyTemplate,
     StudyStatus,
     TaskHistory,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "Strategy",
     "StrategySection",
     "StrategyTask",
+    "StrategyTemplate",
     "StudyStatus",
     "ReviewStatus",
     "TaskHistory",

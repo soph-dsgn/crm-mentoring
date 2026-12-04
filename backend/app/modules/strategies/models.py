@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.modules.users.models import User
 
 
 class StudyStatus(enum.StrEnum):
@@ -242,3 +243,35 @@ class AnyaApproval(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
     task: Mapped[StrategyTask] = relationship(back_populates="approval")
+
+
+class StrategyTemplate(Base):
+    """A reusable strategy outline shared by all curators: sections with tasks, no progress."""
+
+    __tablename__ = "strategy_templates"
+    __table_args__ = (Index("ix_strategy_templates_name", "name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # [{"title": str, "tasks": [{"title", "description", "period_text", "materials", "priority"}]}]
+    sections: Mapped[list[dict[str, object]]] = mapped_column(
+        JSON, nullable=False, default=list, server_default="[]"
+    )
+    author_user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    author: Mapped[User] = relationship(foreign_keys=[author_user_id])
+
+    @property
+    def author_name(self) -> str:
+        return self.author.display_name or self.author.login
+
+    @property
+    def task_count(self) -> int:
+        return sum(len(section.get("tasks") or []) for section in self.sections)

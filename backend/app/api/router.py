@@ -13,6 +13,7 @@ from app.api.routes.notifications import router as notifications_router
 from app.api.routes.owner_requests import router as owner_requests_router
 from app.api.routes.strategies import router as strategies_router
 from app.api.routes.strategy_imports import router as strategy_imports_router
+from app.api.routes.strategy_templates import router as strategy_templates_router
 from app.api.routes.student_files import router as student_files_router
 from app.api.routes.students import router as students_router
 from app.api.routes.workspace import router as workspace_router
@@ -25,6 +26,7 @@ api_router.include_router(groups_router)
 api_router.include_router(students_router)
 api_router.include_router(strategies_router)
 api_router.include_router(strategy_imports_router)
+api_router.include_router(strategy_templates_router)
 api_router.include_router(meetings_router)
 api_router.include_router(homeworks_router)
 api_router.include_router(owner_requests_router)

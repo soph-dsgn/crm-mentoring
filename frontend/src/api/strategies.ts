@@ -1,5 +1,5 @@
 import { apiRequest } from './http'
-import type { ApprovalRead, ReorderItem, StrategyImportApply, StrategyImportDraft, StrategyImportResult, StrategyRead, StrategySectionRead, StrategyTaskRead, StrategyTaskUpdate, StrategyTaskWrite, TaskHistoryList } from './contracts'
+import type { ApprovalRead, ReorderItem, StrategyImportApply, StrategyImportDraft, StrategyImportResult, StrategyRead, StrategyTemplateApplyResult, StrategyTemplateRead, StrategyTemplateSource, StrategySectionRead, StrategyTaskRead, StrategyTaskUpdate, StrategyTaskWrite, TaskHistoryList } from './contracts'
 
 const encoded = (value: string) => encodeURIComponent(value)
 
@@ -15,6 +15,18 @@ export const strategiesApi = {
   },
   applyImport(studentId: string, payload: StrategyImportApply, signal?: AbortSignal) {
     return apiRequest<StrategyImportResult>(`/api/v1/students/${encoded(studentId)}/strategy-import`, { method: 'POST', body: payload, signal })
+  },
+  listTemplates(signal?: AbortSignal) {
+    return apiRequest<StrategyTemplateRead[]>('/api/v1/strategy-templates', { signal })
+  },
+  saveTemplate(strategyId: string, name: string) {
+    return apiRequest<StrategyTemplateRead>(`/api/v1/strategies/${encoded(strategyId)}/templates`, { method: 'POST', body: { name } })
+  },
+  deleteTemplate(templateId: string) {
+    return apiRequest<void>(`/api/v1/strategy-templates/${encoded(templateId)}`, { method: 'DELETE' })
+  },
+  applyTemplate(studentId: string, source: StrategyTemplateSource) {
+    return apiRequest<StrategyTemplateApplyResult>(`/api/v1/students/${encoded(studentId)}/strategy-template`, { method: 'POST', body: source })
   },
   listSections(strategyId: string, signal?: AbortSignal) {
     return apiRequest<StrategySectionRead[]>(`/api/v1/strategies/${encoded(strategyId)}/sections`, { signal })
