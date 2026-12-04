@@ -25,7 +25,9 @@
 | POST | `/api/v1/auth/login` | создать серверную сессию, реализован |
 | POST | `/api/v1/auth/logout` | отозвать текущую сессию, реализован |
 | GET | `/api/v1/auth/me` | текущий пользователь, реализован |
-| PATCH | `/api/v1/auth/me` | своё имя `display_name` и фото `photo` (data URL JPEG/PNG/WebP до 300 КБ, пустая строка удаляет) |
+| PATCH | `/api/v1/auth/me` | своё имя `display_name` и фото `photo` (data URL JPEG/PNG/WebP до 300 КБ, пустая строка удаляет), день рождения `birth_date` (`null` очищает) и `preferences`: `effects`, `greeting`, `weekly_summary`, `focus` (`{day, task_ids}`, до 3 задач). Настройки объединяются с сохранёнными |
+| GET | `/api/v1/me/weekly-summary` | итоги прошлой календарной недели текущего куратора по журналу аудита: `tasks_done`, `homeworks_accepted`, `stages_passed`, `offers` |
+| GET | `/api/v1/me/thanks` | сколько раз владелец сказал «Спасибо» текущему куратору; ученикам `403` |
 | POST | `/api/v1/auth/change-password` | смена пароля: минимум 8 символов, цифра и спецсимвол. Отзывает все сессии пользователя и выдаёт новую текущему браузеру, возвращает `CurrentUser` |
 
 Endpoint readiness с проверкой БД следует добавить отдельно (`/ready`), чтобы liveness не зависел от временной ошибки БД.
@@ -35,7 +37,7 @@ Endpoint readiness с проверкой БД следует добавить о
 | Метод | Путь | Назначение |
 |---|---|---|
 | POST | `/api/v1/admin/curators` | owner создаёт аккаунт куратора и однократно получает временный пароль |
-| GET | `/api/v1/admin/curators` | admin получает безопасный список кураторов |
+| GET | `/api/v1/admin/curators` | admin получает безопасный список кураторов; `birthday` — только день и месяц (`MM-DD`), без года |
 | GET | `/api/v1/admin/curators/{user_id}` | owner получает безопасные данные аккаунта куратора |
 | POST | `/api/v1/admin/curators/{user_id}/deactivate` | owner деактивирует куратора без назначенных групп |
 | POST | `/api/v1/admin/curators/{user_id}/offboard` | owner атомарно переносит группы и деактивирует куратора |
@@ -64,6 +66,7 @@ session/CSRF tokens и временные пароли. Чужой `student_id`/
 | GET/PATCH | `/api/v1/students/{student_id}` | профиль; student читает только себя, PATCH только admin |
 | POST | `/api/v1/students/{student_id}/archive` | архивировать профиль без деактивации аккаунта (`200`) |
 | POST | `/api/v1/students/{student_id}/restore` | восстановить профиль (`200`) |
+| GET | `/api/v1/team/offers` | офферы всей команды только числами (`total`, `last_30_days`), без имён учеников; только admin |
 | GET/POST | `/api/v1/students/{id}/meetings` | история / создать встречу (`201`) |
 | GET/PATCH | `/api/v1/meetings/{id}` | прочитать / изменить встречу по `expected_version` |
 | POST | `/api/v1/meetings/{id}/archive` | архивировать встречу без удаления |
@@ -94,7 +97,7 @@ cursor. Групповой список учениц доступен тольк
 
 ## Задачи для Ани
 
-Свободные задачи для владельца: `GET`/`POST /api/v1/owner-requests`, `GET`/`PATCH /api/v1/owner-requests/{id}`, `POST /api/v1/owner-requests/{id}/transition`, `GET /api/v1/owner-requests/{id}/activity`, `POST /api/v1/owner-requests/{id}/comments`. Куратор видит только свои задачи, владелец — все. Статусы `new → in_progress → done | declined` меняет только владелец, автор может `canceled` и вернуть в `new`. Тред активности append-only. Подробности — `docs/features/owner-requests.md`.
+Свободные задачи для владельца: `GET`/`POST /api/v1/owner-requests`, `GET`/`PATCH /api/v1/owner-requests/{id}`, `POST /api/v1/owner-requests/{id}/transition`, `GET /api/v1/owner-requests/{id}/activity`, `POST /api/v1/owner-requests/{id}/comments`. Куратор видит только свои задачи, владелец — все. Статусы `new → in_progress → done | declined` меняет только владелец, автор может `canceled` и вернуть в `new`. Тред активности append-only. Реакции на комментарии: `POST /api/v1/owner-requests/{id}/activity/{activity_id}/reactions` с `emoji` из `👍`, `❤️`, `🔥` — повторное нажатие снимает реакцию; комментарии в `activity` приходят с `reactions: [{emoji, count, mine}]`. `POST /api/v1/owner-requests/{id}/thanks` — «Спасибо» владельца автору задачи (`204`), одно уведомление `thanks` на задачу. Подробности — `docs/features/owner-requests.md` и `docs/features/delight.md`.
 
 ## Strategies и homeworks
 
