@@ -104,6 +104,10 @@ cursor. Групповой список учениц доступен тольк
 | POST | `/api/v1/students/{id}/strategy` | создать стратегию ученика |
 | POST | `/api/v1/students/{id}/strategy-import/preview` | тело `application/pdf` (до 10 МБ, до 80 страниц) — разбор PDF-экспорта Notion без записи: разделы, задачи со статусами, Точка А/Б, Telegram, предупреждения |
 | POST | `/api/v1/students/{id}/strategy-import` | записать подтверждённый черновик в стратегию без задач: разделы Notion раскладываются по этапам (`title` — этап, `source_title` — исходный раздел), пустые этапы заполняются; `expected_version` профиля, `409 strategy_not_empty`, если задачи уже есть |
+| GET | `/api/v1/strategy-templates` | общие шаблоны стратегий (только кураторы и владелец): название, автор, разделы с задачами, число задач |
+| POST | `/api/v1/strategies/{id}/templates` | `{name}` — сохранить разделы и живые задачи стратегии (название, описание, период, материалы, приоритет; без статусов) как шаблон; `422 strategy_empty`, если задач нет |
+| DELETE | `/api/v1/strategy-templates/{id}` | удалить шаблон — только автор или владелец, иначе `403` |
+| POST | `/api/v1/students/{id}/strategy-template` | `{template_id}` или `{source_student_id}` — заполнить стратегию без задач из шаблона или из стратегии другого доступного ученика (чужой ученик — `404`); задачи создаются «Не начато», одноимённые разделы переиспользуются; `409 strategy_not_empty` |
 | GET/POST | `/api/v1/strategies/{id}/sections` | список / добавить раздел |
 | POST | `/api/v1/strategies/{id}/sections/reorder` | атомарно изменить порядок всех разделов |
 | PATCH | `/api/v1/strategy-sections/{id}` | переименовать раздел по `expected_version` |

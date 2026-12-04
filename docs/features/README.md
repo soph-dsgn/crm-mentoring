@@ -29,6 +29,7 @@
 | [students.md](students.md) | Два флоу добавления, профиль, ученики без группы, перевод, архив | Готово, доработано в 1.1.0 |
 | [student-files.md](student-files.md) | Файлы резюме и портфолио в профиле, хранение, аватарки | Новое в 1.1.0 |
 | [strategies-and-tasks.md](strategies-and-tasks.md) | Стратегия, быстрое заполнение в CRM, задачи, архив задач | Готово, доработано в 1.1.0 |
+| [strategy-templates.md](strategy-templates.md) | Шаблоны стратегий и копирование стратегии другого ученика | Новое в 1.2.0 |
 | [notion-import.md](notion-import.md) | Импорт стратегии из PDF-экспорта Notion | Готово |
 | [anya-approvals.md](anya-approvals.md) | Согласование задач стратегии с Аней | Готово |
 | [owner-requests.md](owner-requests.md) | Свободные задачи для Ани от кураторов | Новое в 1.1.0 |
