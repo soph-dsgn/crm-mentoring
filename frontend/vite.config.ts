@@ -8,6 +8,8 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
+        // The pdf.js worker ships as .mjs; nginx serves that as octet-stream, which a module worker refuses.
+        assetFileNames: asset => asset.names.some(name => name.endsWith('.mjs')) ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]',
         // Libraries change rarely; separate chunks stay cached in the browser across releases.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined

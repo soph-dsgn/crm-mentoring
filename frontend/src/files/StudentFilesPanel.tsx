@@ -1,19 +1,35 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { DownloadSimpleIcon as Download, FileTextIcon as FileText, TrashIcon as Trash, UploadSimpleIcon as Upload } from '@phosphor-icons/react'
 import Select from '../Select'
 import { DeleteConfirmDialog } from '../Dialogs'
 import { ApiError } from '../api/http'
 import { studentFilesApi, type StudentFileKind, type StudentFileRead } from '../api/studentFiles'
+import { fileSizeLabel, fileThumbnail } from './filePreview'
+
+const FileViewer = lazy(() => import('./FileViewer'))
+
+// First page or picture, rendered once per session when the row scrolls into view.
+function FileThumb({ file }: { file: StudentFileRead }) {
+  const holder = useRef<HTMLSpanElement>(null)
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    const element = holder.current
+    if (!element) return
+    let cancelled = false
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      fileThumbnail(file)?.then(value => { if (!cancelled) setSrc(value) }).catch(() => undefined)
+    })
+    observer.observe(element)
+    return () => { cancelled = true; observer.disconnect() }
+  }, [file])
+  return <span ref={holder} className="student-files-thumb" aria-hidden="true">{src ? <img src={src} alt=""/> : <FileText size={20}/>}</span>
+}
 
 const FILE_KIND: Record<StudentFileKind, string> = { resume: 'Резюме', portfolio: 'Портфолио', other: 'Другое' }
 const FILE_ACCEPT = '.pdf,.doc,.docx,.odt,.rtf,.txt,.pptx,.png,.jpg,.jpeg'
 const MAX_BYTES = 10 * 1024 * 1024
-
-function fileSizeLabel(bytes: number): string {
-  if (bytes < 1024) return `${bytes} Б`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`
-}
 
 function studentFileErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Не удалось выполнить действие с файлом'
@@ -39,6 +55,7 @@ export default function StudentFilesPanel({ studentId, canManage, onDeleted }: {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<StudentFileRead | null>(null)
+  const [viewing, setViewing] = useState<number | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -75,11 +92,12 @@ export default function StudentFilesPanel({ studentId, canManage, onDeleted }: {
     </div>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {items === null ? <p className="student-files-empty">Загружаем файлы…</p> : items.length ? <ul className="student-files-list">{items.map(item => <li key={item.id}>
-      <FileText size={20}/>
-      <span className="student-files-name"><a href={studentFilesApi.contentUrl(item.id)} download={item.filename}>{item.filename}</a><small>{FILE_KIND[item.kind]}{item.tag ? ` · ${item.tag}` : ''} · {fileSizeLabel(item.size_bytes)} · {item.uploaded_by_name} · {new Date(item.created_at).toLocaleDateString('ru-RU')}</small></span>
+      <FileThumb file={item}/>
+      <span className="student-files-name"><button type="button" className="text-link" title="Открыть просмотр" onClick={() => setViewing(items.indexOf(item))}>{item.filename}</button><small>{FILE_KIND[item.kind]}{item.tag ? ` · ${item.tag}` : ''} · {fileSizeLabel(item.size_bytes)} · {item.uploaded_by_name} · {new Date(item.created_at).toLocaleDateString('ru-RU')}</small></span>
       <a className="icon-btn" href={studentFilesApi.contentUrl(item.id)} download={item.filename} aria-label={`Скачать ${item.filename}`} title="Скачать"><Download size={18}/></a>
       {canManage && <button className="icon-btn" type="button" aria-label={`Удалить файл ${item.filename}`} title="Удалить" onClick={() => setRemoving(item)}><Trash size={18}/></button>}
     </li>)}</ul> : <p className="student-files-empty">Файлов пока нет — здесь будут резюме, портфолио и другие материалы</p>}
-    <DeleteConfirmDialog open={Boolean(removing)} title="Удалить файл?" description={`Файл «${removing?.filename ?? ''}» будет удалён без возможности восстановления`} confirmLabel="Удалить файл" getErrorMessage={studentFileErrorMessage} onConfirm={async () => { if (!removing) return; await studentFilesApi.remove(removing.id); setItems(current => (current ?? []).filter(item => item.id !== removing.id)); onDeleted?.(removing.filename) }} onClose={() => setRemoving(null)}/>
+    <DeleteConfirmDialog open={Boolean(removing)} title="Удалить файл?" description={`Файл «${removing?.filename ?? ''}» будет удалён без возможности восстановления`} confirmLabel="Удалить файл" getErrorMessage={studentFileErrorMessage} onConfirm={async () => { if (!removing) return; await studentFilesApi.remove(removing.id); setItems(current => (current ?? []).filter(item => item.id !== removing.id)); setViewing(null); onDeleted?.(removing.filename) }} onClose={() => setRemoving(null)}/>
+    {viewing !== null && items?.[viewing] && <Suspense fallback={null}><FileViewer files={items} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)}/></Suspense>}
   </section>
 }

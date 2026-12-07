@@ -27,7 +27,7 @@
 | [overview-and-navigation.md](overview-and-navigation.md) | «Мой день», навигация, бейджи, поиск, дни рождения | Готово |
 | [groups.md](groups.md) | Группы, кураторы групп, жизненный цикл | Готово, доработано в 1.1.0 |
 | [students.md](students.md) | Два флоу добавления, профиль, ученики без группы, перевод, архив | Готово, доработано в 1.1.0 |
-| [student-files.md](student-files.md) | Файлы резюме и портфолио в профиле, хранение, аватарки | Новое в 1.1.0 |
+| [student-files.md](student-files.md) | Файлы резюме и портфолио в профиле, просмотр PDF/DOCX/картинок в CRM, хранение, аватарки | Новое в 1.1.0, просмотр — 1.2.0 |
 | [strategies-and-tasks.md](strategies-and-tasks.md) | Стратегия, быстрое заполнение в CRM, задачи, архив задач | Готово, доработано в 1.1.0 |
 | [strategy-templates.md](strategy-templates.md) | Шаблоны стратегий и копирование стратегии другого ученика | Новое в 1.2.0 |
 | [notion-import.md](notion-import.md) | Импорт стратегии из PDF-экспорта Notion | Готово |
