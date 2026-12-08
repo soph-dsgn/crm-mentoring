@@ -49,7 +49,7 @@
 
 - Backend: `backend/app/modules/notifications/`, `backend/app/api/routes/notifications.py`;
   события — в сервисах согласований, ДЗ и задач для Ани
-- Миграция: `backend/migrations/versions/20261203_0018_notifications.py`
+- Миграция: `backend/migrations/versions/20261203_0019_notifications.py`
 - Frontend: `frontend/src/notifications/NotificationsBell.tsx`, `frontend/src/api/notifications.ts`
 - Тесты: `backend/tests/test_notifications.py`, шаги с колокольчиком в
   `frontend/acceptance/curator.spec.mjs`
