@@ -99,6 +99,9 @@ try {
   assert.equal(requests.slice(4).every(([, init]) => init.headers.get('X-CSRF-Token') === 'csrf-value'), true)
 
   const conflict = new groups.ApiError(409, 'version_conflict', 'stale')
+  assert.equal(state.groupDatesError({ startsAt: '2026-02-01', endsAt: '2026-01-01', actualEndsAt: '' }), 'Планируемое окончание раньше даты начала')
+  assert.equal(state.groupDatesError({ startsAt: '2026-02-01', endsAt: '2026-03-01', actualEndsAt: '2026-01-01' }), 'Фактическое завершение раньше даты начала')
+  assert.equal(state.groupDatesError({ startsAt: '2026-02-01', endsAt: '', actualEndsAt: '' }), '')
   assert.equal(state.groupStudentErrorMessage(conflict), 'Данные уже изменились в другой сессии. Мы загрузили актуальную версию — проверьте её перед повторным сохранением')
   assert.equal(state.groupStudentErrorMessage(new groups.ApiError(403, 'forbidden', 'no')), 'У вас нет прав изменять эту группу или профиль')
   assert.equal(state.groupStudentErrorMessage(new groups.ApiError(0, 'connection_error', 'offline')), 'Не удалось подключиться к серверу')

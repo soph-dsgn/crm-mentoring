@@ -15,6 +15,7 @@ import HomeworkPage from './HomeworkPage'
 import AnyaPage from './AnyaPage'
 import OwnerRequestsPanel from './anya/OwnerRequestsPanel'
 import { useOwnerRequests } from './anya/useOwnerRequests'
+import { forgetForm, keepForm, keptFormOf, type OpenForm } from './keptForm'
 import { ConfirmDialog, DeleteConfirmDialog, Dialog, NoticeDialog } from './Dialogs'
 import StrategyImportDialog from './strategies/StrategyImportDialog'
 import StrategyTemplateDialog, { SaveTemplateDialog } from './strategies/StrategyTemplateDialog'
@@ -34,7 +35,7 @@ import { ToastRegion } from './Toasts'
 import { useToasts } from './useToasts'
 import { configureDelight, confetti, decorationAllowed } from './delight'
 import { useServerGroupsStudents } from './groups/useServerGroupsStudents'
-import { canWriteGroup, canWriteStudent, groupStudentErrorMessage, serverDomainData } from './groups/groupStudentState'
+import { groupDatesError, canWriteGroup, canWriteStudent, groupStudentErrorMessage, serverDomainData } from './groups/groupStudentState'
 import { ApiError } from './api/http'
 import { authApi } from './api/auth'
 import { parseRoute, routeHash } from './route'
@@ -73,11 +74,12 @@ function App() {
   const [groupsFilter,setGroupsFilter]=useState<GroupStatus>('active')
   const [groupId, setGroupId] = useState<string | null>(initialRoute.groupId)
   const [studentId, setStudentId] = useState<string | null>(initialRoute.studentId)
-  const [modal, setModal] = useState<Modal>(null)
+  const [kept] = useState(() => keptFormOf(currentUser.id))
+  const [modal, setModal] = useState<Modal>(kept?.form?.modal ?? null)
   const [transferGroupId, setTransferGroupId] = useState('')
-  const [draftGroup, setDraftGroup] = useState<Group | null>(null)
-  const [draftStudent, setDraftStudent] = useState<Student | null>(null)
-  const [draftTask, setDraftTask] = useState<StrategyTask | null>(null)
+  const [draftGroup, setDraftGroup] = useState<Group | null>(kept?.form?.modal === 'group' ? kept.form.group : null)
+  const [draftStudent, setDraftStudent] = useState<Student | null>(kept?.form?.modal === 'student' ? kept.form.student : null)
+  const [draftTask, setDraftTask] = useState<StrategyTask | null>(kept?.form?.modal === 'task' ? kept.form.task : null)
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null)
   const [focusedHomeworkId, setFocusedHomeworkId] = useState<string | null>(null)
   const [profileTab, setProfileTab] = useState<ProfileTab>(initialRoute.tab)
@@ -94,7 +96,7 @@ function App() {
   const [logoutPending,setLogoutPending] = useState(false)
   const [formPending,setFormPending]=useState(false)
   const formPendingRef=useRef(false)
-  const [formError,setFormError]=useState('')
+  const [formError,setFormError]=useState(kept?.form?'Сессия завершилась, но введённое сохранилось. Проверьте и сохраните ещё раз':'')
 
   const visibleNav = nav
   const serverDomain = useServerGroupsStudents(currentUser.id)
@@ -127,7 +129,7 @@ function App() {
       if (typing || event.ctrlKey || event.metaKey || event.altKey || event.repeat || document.querySelector('[data-dialog-root]')) return
       konami.current = event.code === KONAMI[konami.current] ? konami.current + 1 : event.code === KONAMI[0] ? 1 : 0
       if (konami.current === KONAMI.length) { konami.current = 0; easterEgg.current('🎮 Секретный уровень открыт: +100 к терпению куратора') }
-      if (event.key === '/') { event.preventDefault(); setSearchOpen(true) }
+      if (event.key === '/' || (event.code === 'Slash' && !event.shiftKey)) { event.preventDefault(); setSearchOpen(true) }
       else if (event.code === 'KeyN' && !event.shiftKey && hotkeyNewTask.current) { event.preventDefault(); hotkeyNewTask.current() }
     }
     window.addEventListener('keydown', onKey)
@@ -193,7 +195,7 @@ function App() {
   const openTask = (id: string) => {const task=domainData.tasks.find(item=>item.id===id);if(!task)return;openStudent(task.studentId,'strategy');setFocusedTaskId(id);setModal('taskDetail');void strategyDomain.loadHistory(task).catch(error=>setNotice({title:'Не удалось загрузить историю задачи',description:strategyErrorMessage(error)}))}
   const openReview = (id: string) => { const serverHomework=domainData.homeworks.find(h=>h.id===id&&!h.deletedAt);if(serverHomework){openStudent(serverHomework.studentId,'homework',id)} }
   const handleMutationError=(error:unknown)=>{if(error instanceof ApiError&&error.status===409){setFormError('Данные изменились в другой сессии. Скопируйте свои правки и откройте актуальную версию перед повторным сохранением');return}setFormError(groupStudentErrorMessage(error));if(error instanceof ApiError&&[403,404].includes(error.status))void serverDomain.load()}
-  const saveGroup = async () => { if (!draftGroup?.name.trim()||formPendingRef.current) return;formPendingRef.current=true;setFormPending(true);setFormError('');try{const prepared={...draftGroup,endsAt:draftGroup.durationMonths?addCalendarMonths(draftGroup.startsAt,draftGroup.durationMonths):draftGroup.endsAt};const existing=Boolean(prepared.serverBacked);const saved=await serverDomain.saveGroup(prepared);setModal(null);if(!existing){setGroupsView('groups');setGroupsFilter(saved.status);openGroup(saved.id)}}catch(error){handleMutationError(error)}finally{formPendingRef.current=false;setFormPending(false)} }
+  const saveGroup = async () => { if (!draftGroup?.name.trim()||formPendingRef.current) return;const prepared={...draftGroup,endsAt:draftGroup.durationMonths?addCalendarMonths(draftGroup.startsAt,draftGroup.durationMonths):draftGroup.endsAt};const datesError=groupDatesError(prepared);if(datesError){setFormError(datesError);return}formPendingRef.current=true;setFormPending(true);setFormError('');try{const existing=Boolean(prepared.serverBacked);const saved=await serverDomain.saveGroup(prepared);setModal(null);if(!existing){setGroupsView('groups');setGroupsFilter(saved.status);openGroup(saved.id)}}catch(error){handleMutationError(error)}finally{formPendingRef.current=false;setFormPending(false)} }
   const setGroupStatus = async (target: Group, status: GroupStatus) => { try { await serverDomain.changeGroupStatus(target,status) } catch(error) { setNotice({title:'Не удалось изменить статус группы',description:groupStudentErrorMessage(error)});throw error } }
   const saveStudent = async () => { if (!draftStudent?.name.trim()||formPendingRef.current) return;formPendingRef.current=true;setFormPending(true);setFormError('');try{const existing=Boolean(draftStudent.serverBacked);const saved=await serverDomain.saveStudent(draftStudent);setModal(null);if(!existing){setPage('strategies');setGroupId(saved.groupId);setStudentId(saved.id);setProfileTab('strategy');setProfileNavigationKey(key=>key+1);if(newStudentSource==='notion')setModal('strategyImport');else if(newStudentSource==='template')setModal('strategyTemplate');else setQuickFill(current=>({studentId:saved.id,key:current.key+1}))}else toasts.show({title:'Профиль сохранён',description:saved.name})}catch(error){handleMutationError(error)}finally{formPendingRef.current=false;setFormPending(false)} }
   const quickAddTasks = async (sectionId: string, titles: string[]) => {
@@ -212,6 +214,9 @@ function App() {
     } else if (item.target_type === 'homework') {
       if (domainData.homeworks.some(homework => homework.id === item.target_id)) openReview(item.target_id)
       else if (item.student_id) openStudent(item.student_id, 'homework', item.target_id)
+    } else if (item.target_type === 'student') {
+      if (domainData.students.some(student => student.id === item.target_id)) openStudent(item.target_id)
+      else setNotice({ title: 'Профиль недоступен', description: 'Ученик теперь в группе другого куратора' })
     } else if (item.target_type === 'task') {
       if (domainData.tasks.some(task => task.id === item.target_id)) openTask(item.target_id)
       else if (item.student_id) openStudent(item.student_id, 'strategy')
@@ -270,8 +275,10 @@ function App() {
   const restoreHomework=async(id:string)=>{const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{await learningDomain.setHomeworkArchived(homework,false)}catch(error){throw learningUiError(error)} }
   const loadHomeworkHistory=async(id:string)=>{const homework=domainData.homeworks.find(item=>item.id===id);if(!homework)return;try{await learningDomain.loadHomeworkHistory(homework)}catch(error){throw learningUiError(error)}}
   const setApproval = async (id: string, status: ApprovalStatus, comment?:string) => {const task=domainData.tasks.find(item=>item.id===id);if(!task)return;try{await strategyDomain.transitionApproval(task,status,comment)}catch(error){setNotice({title:'Не удалось изменить согласование',description:strategyErrorMessage(error)});if(error instanceof ApiError&&[403,404].includes(error.status)){strategyDomain.evictStudent(task.studentId);void serverDomain.load()}} }
-  const moveOrder = (task: StrategyTask, delta: number) => {void strategyDomain.reorderTasks(task,delta).catch(error=>setNotice({title:'Не удалось изменить порядок задач',description:strategyErrorMessage(error)})) }
-  const moveSection=(section:StrategySection,delta:number)=>{if(!section.serverBacked)return;const ordered=domainData.sections.filter(item=>item.studentId===section.studentId).sort((a,b)=>a.order-b.order);const index=ordered.findIndex(item=>item.id===section.id);const target=ordered[index+delta];if(!target)return;[ordered[index],ordered[index+delta]]=[ordered[index+delta],ordered[index]];void strategyDomain.reorderSections(section.studentId,ordered).catch(error=>setNotice({title:'Не удалось изменить порядок разделов',description:strategyErrorMessage(error)}))}
+  // A second click before the first move is saved would send outdated versions.
+  const ordering = useRef(false)
+  const moveOrder = (task: StrategyTask, delta: number) => {if(ordering.current)return;ordering.current=true;void strategyDomain.reorderTasks(task,delta).finally(()=>{ordering.current=false}).catch(error=>setNotice({title:'Не удалось изменить порядок задач',description:strategyErrorMessage(error)})) }
+  const moveSection=(section:StrategySection,delta:number)=>{if(!section.serverBacked||ordering.current)return;const ordered=domainData.sections.filter(item=>item.studentId===section.studentId).sort((a,b)=>a.order-b.order);const index=ordered.findIndex(item=>item.id===section.id);const target=ordered[index+delta];if(!target)return;[ordered[index],ordered[index+delta]]=[ordered[index+delta],ordered[index]];ordering.current=true;void strategyDomain.reorderSections(section.studentId,ordered).finally(()=>{ordering.current=false}).catch(error=>setNotice({title:'Не удалось изменить порядок разделов',description:strategyErrorMessage(error)}))}
   // The address follows the screen, so F5, «Назад» and a copied link lead to the same place.
   const [urlVisit, setUrlVisit] = useState(1)
   const handledVisit = useRef(0)
@@ -318,8 +325,17 @@ function App() {
     setNotice({ title: studentId ? 'Профиль недоступен' : 'Группа недоступна', description: 'Ссылка устарела, или у вас нет доступа' })
   }, [group, groupId, learningDomain, page, serverDomain, strategyDomain, student, studentId, urlVisit])
   // The next person to sign in on this computer starts from «Мой день», not from this address.
-  const signOut = () => logout().then(() => window.history.replaceState(null, '', '#/'))
-  const notesDrafts = useRef(new Map<string, string>())
+  const signingOut = useRef(false)
+  const signOut = () => { signingOut.current = true; return logout().then(() => window.history.replaceState(null, '', '#/'), error => { signingOut.current = false; throw error }) }
+  const notesDrafts = useRef(new Map<string, string>(kept?.notes))
+  const openForm = useRef<OpenForm | null>(null)
+  openForm.current = modal === 'group' && draftGroup ? { modal, group: draftGroup } : modal === 'student' && draftStudent ? { modal, student: draftStudent } : modal === 'task' && draftTask ? { modal, task: draftTask } : null
+  // The workspace unmounts when the session expires: keep the open form for the next sign-in.
+  useEffect(() => {
+    forgetForm()
+    const notes = notesDrafts.current
+    return () => { if (!signingOut.current) keepForm({ userId: currentUser.id, form: openForm.current, notes: [...notes] }) }
+  }, [currentUser.id])
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (notesDrafts.current.size) event.preventDefault() }
     window.addEventListener('beforeunload', warn)
@@ -381,7 +397,7 @@ function App() {
   return <div className={`app-shell ${page === 'overview' ? 'overview-shell' : ''}`}>
     <FlowBackground className="app-flow-background"/>
     <header className="workspace-toolbar">
-      <div className="workspace-toolbar-left"><button className="brand-logo" aria-label="Кураторская — обзор" title="Обзор" onClick={() => { openPage('overview'); onLogoClick() }}><img src="/brand-star.svg" width="28" height="28" alt=""/><span>Кураторская</span></button></div>
+      <div className="workspace-toolbar-left"><button className="brand-logo" aria-label="Кураторская — Мой день" title="Мой день" onClick={() => { openPage('overview'); onLogoClick() }}><img src="/brand-star.svg" width="28" height="28" alt=""/><span>Кураторская</span></button></div>
       <nav className="toolbar-nav" aria-label="Основная навигация">{visibleNav.map(({ id, label, icon: Icon }) => { const badge=navBadges[id]; return <button key={id} className={page === id ? 'active' : ''} aria-current={page===id?'page':undefined} onClick={() => openPage(id)}><Icon size={17}/><span>{label}</span>{badge?<i className="toolbar-badge" aria-label={`требуют действия: ${badge}`}>{badge}</i>:null}</button> })}</nav>
       <div className="workspace-toolbar-right"><button className="toolbar-icon" aria-label="Поиск и команды" aria-keyshortcuts="Control+K /" title="Поиск и команды · Ctrl+K" onMouseDown={event => event.preventDefault()} onClick={() => setSearchOpen(v => !v)}><Search size={16} weight="regular"/></button><NotificationsBell userId={currentUser.id} onOpen={openNotification}/><AccountMenu user={currentUser} logoutPending={logoutPending} onOpen={target => openPage(target)} onLogout={() => { setLogoutPending(true); void signOut().catch(() => setNotice({title:'Не удалось выйти',description:'Сессия остаётся активной. Проверьте соединение с сервером и повторите попытку'})).finally(() => setLogoutPending(false)) }}/></div>
       <AnimatePresence initial={false}>{searchOpen && <CommandPalette key="search" data={domainData} requests={ownerRequests.items} commands={paletteCommands} onStudent={id => openStudent(id)} onGroup={openGroup} onTask={openTask} onHomework={openReview} onRequest={openRequest} onClose={() => setSearchOpen(false)}/>}</AnimatePresence>
@@ -392,7 +408,7 @@ function App() {
         {domainPage&&(serverDomain.status==='loading'||(page==='overview'&&strategyDomain.status==='loading'))&&<div className="account-state" role="status"><span className="account-spinner"/>Загружаем группы, профили и стратегии…</div>}
         {domainPage&&serverDomain.status==='error'&&<div className="account-state account-state-error" role="alert"><strong>Не удалось загрузить группы и профили</strong><p>{groupStudentErrorMessage(serverDomain.error)}</p><button className="btn secondary" onClick={()=>void serverDomain.load()}>Повторить</button></div>}
         {page==='overview'&&strategyDomain.status==='error'&&<div className="account-state account-state-error" role="alert"><strong>Не удалось загрузить стратегии</strong><p>{strategyErrorMessage(strategyDomain.error)}</p><button className="btn secondary" onClick={()=>void strategyDomain.load()}>Повторить</button></div>}
-        {page === 'overview'&&serverDomain.status==='ready'&&strategyDomain.status==='ready' && <PlanOverview showGreeting={currentUser.preferences?.greeting!==false} showWeeklySummary={currentUser.preferences?.weekly_summary!==false} focus={currentUser.preferences?.focus} onFocus={saveFocus} userName={currentUser.display_name||currentUser.login} currentUserId={currentUser.id} isOwner={currentUser.is_owner} data={domainData} canLaunch={group=>canWriteGroup(currentUser,group)} activeGroups={activeGroups} tasks={tasksInActiveGroups} attention={attention} upcoming={upcoming} onGroup={openGroup} onStudent={openStudent} onTask={openTask} onReview={openReview} onNewGroup={() => { setFormError('');setDraftGroup(newGroup()); setModal('group') }} onStrategies={() => {setGroupId(null);setStudentId(null);setPage('strategies')}} onAnya={() => openPage('anya')} onHomework={() => openPage('homework')}/>}
+        {page === 'overview'&&serverDomain.status==='ready'&&strategyDomain.status==='ready' && <PlanOverview showGreeting={currentUser.preferences?.greeting!==false} showWeeklySummary={currentUser.preferences?.weekly_summary!==false} focus={currentUser.preferences?.focus} onFocus={saveFocus} userName={currentUser.display_name||currentUser.login} currentUserId={currentUser.id} isOwner={currentUser.is_owner} data={domainData} canLaunch={group=>canWriteGroup(currentUser,group)} activeGroups={activeGroups} tasks={tasksInActiveGroups} attention={attention} upcoming={upcoming} onGroup={openGroup} onStudent={openStudent} onTask={openTask} onReview={openReview} onNewGroup={() => { setFormError('');setDraftGroup(newGroup()); setModal('group') }} onStrategies={() => {setGroupId(null);setStudentId(null);setPage('strategies')}} onAnya={() => openPage('anya')} requests={ownerRequests.items} onRequest={openRequest} onHomework={() => openPage('homework')}/>}
         {page === 'strategies'&&serverDomain.status==='ready' && !group && !student && <GroupsPage data={domainData} view={groupsView} onView={setGroupsView} filter={groupsFilter} onFilter={setGroupsFilter} onOpen={openGroup} onStudent={id=>{setStudentBackToRoster(true);openStudent(id)}} canCreate={canCreateGroups} canWrite={target=>canWriteGroup(currentUser,target)} onNew={() => { setFormError('');setDraftGroup(newGroup()); setModal('group') }} onEdit={g => {void editGroup(g)}} onStatus={(target,status)=>{void setGroupStatus(target,status).catch(()=>undefined)}} onDelete={removeGroup} onNewStudent={canCreateGroups?() => { setFormError('');setNewStudentSource('crm');setDraftStudent(newStudent('')); setModal('student') }:undefined} currentUserId={currentUser.id} isOwner={currentUser.is_owner}/>}
         {page === 'strategies'&&(serverDomain.status==='ready') && group && !student && <GroupDetailPage data={domainData} group={group} canWrite={currentGroupWritable} onBack={returnPage?returnToSource:()=>{setGroupId(null)}} backLabel={returnPage?`Вернуться: ${(visibleNav.find(item=>item.id===returnPage)?.label??extraPageLabels[returnPage])}`:'Все группы'} onStudent={id=>{setStudentBackToRoster(false);openStudent(id)}} onNewStudent={() => { setFormError('');setNewStudentSource('crm');setDraftStudent(newStudent(group.id)); setModal('student') }} onEditGroup={() => {void editGroup(group)}} onStatus={status => setGroupStatus(group,status)}/>}
         {page==='strategies'&&student&&strategyDomain.status==='loading'&&<div className="account-state" role="status"><span className="account-spinner"/>Загружаем стратегию…</div>}

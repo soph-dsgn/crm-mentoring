@@ -2,12 +2,12 @@ import { apiRequest } from './http'
 
 export type NotificationRead = {
   id: string
-  kind: 'approval_sent' | 'approval_decided' | 'homework_submitted' | 'owner_request_created' | 'owner_request_status' | 'owner_request_comment' | string
+  kind: 'approval_sent' | 'approval_decided' | 'homework_submitted' | 'owner_request_created' | 'owner_request_status' | 'owner_request_comment' | 'student_taken' | string
   actor_user_id: string
   actor_name: string
   student_id: string | null
   student_name: string | null
-  target_type: 'task' | 'homework' | 'owner_request' | string
+  target_type: 'task' | 'homework' | 'owner_request' | 'student' | string
   target_id: string
   title: string
   details: Record<string, unknown>

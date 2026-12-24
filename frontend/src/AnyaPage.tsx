@@ -1,3 +1,4 @@
+import { searchable } from './searchable'
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowSquareOutIcon as ExternalLink, MagnifyingGlassIcon as Search } from '@phosphor-icons/react'
@@ -46,12 +47,12 @@ export default function AnyaPage({data,onStudent,onTask,onApproval,reviewer=fals
   const [returning,setReturning] = useState<string|null>(null)
   const [pendingTasks,setPendingTasks]=useState<Set<string>>(()=>new Set())
   const pendingRef=useRef(new Set<string>())
-  const normalizedQuery = query.trim().toLocaleLowerCase('ru-RU')
+  const normalizedQuery = searchable(query)
   const tasks = all.filter(task=>{
     const student=data.students.find(item=>item.id===task.studentId)
     if (filter!=='all' && approvalState(task)!==filter) return false
     if (groupId!=='all' && student?.groupId!==groupId) return false
-    return !normalizedQuery || [task.title,student?.name,task.approvalComment].some(value=>value?.toLocaleLowerCase('ru-RU').includes(normalizedQuery))
+    return !normalizedQuery || [task.title,student?.name,task.approvalComment].some(value=>value&&searchable(value).includes(normalizedQuery))
   }).sort((a,b)=>(a.approvalSentAt||a.updatedAt).localeCompare(b.approvalSentAt||b.updatedAt))
   const runMutation=async(taskId:string,mutation:()=>void|Promise<void>)=>{
     if(pendingRef.current.has(taskId))return

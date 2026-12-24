@@ -3,9 +3,9 @@ import { ApiError } from '../api/http'
 import type { AppData, Stage, StrategySection, StrategyTask, StudyStatus } from '../types'
 
 const transitions: Record<StudyStatus, StudyStatus[]> = {
-  not_started: ['not_started','in_progress','hold'],
-  in_progress: ['in_progress','hold','done'],
-  hold: ['hold','in_progress','done'],
+  not_started: ['not_started','in_progress','hold','done'],
+  in_progress: ['not_started','in_progress','hold','done'],
+  hold: ['not_started','in_progress','hold','done'],
   done: ['done','in_progress'],
 }
 

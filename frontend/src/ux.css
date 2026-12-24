@@ -113,8 +113,8 @@
 .editorial-group-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:22px; }
 .editorial-group-dates span { display:flex; flex-direction:column; min-width:0; color:var(--ui-muted); font-size:12px; line-height:18px; }
 .editorial-group-dates strong { margin-top:2px; color:#30343b; font-size:13px; line-height:20px; font-weight:600; }
-.editorial-group-team { display:flex; align-items:center; gap:11px; margin-top:18px; color:#727781; font-size:13px; }
-.editorial-group-next { display:flex; flex-direction:column; min-width:0; margin-top:20px; }
+.editorial-group-team { display:flex; align-items:center; gap:11px; margin-top:18px; color:var(--ui-muted); font-size:13px; }
+.editorial-group-next { display:flex; flex-direction:column; min-width:0; margin:20px 0 18px; }
 .editorial-group-next small { color:var(--ui-muted); font-size:12px; line-height:18px; }
 .editorial-group-next strong { display:-webkit-box; margin-top:3px; overflow:hidden; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; color:#17191d; font-size:14px; line-height:21px; font-weight:600; }
 .editorial-group-footer { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; margin-top:auto; padding-top:20px; border-top:1px solid var(--ui-line); }
@@ -127,7 +127,7 @@
 
 /* Overview: useful working queue without oversized empty cards. */
 .overview-status-strip { display:flex; align-items:stretch; width:max-content; max-width:100%; margin-top:20px; padding:10px 12px; overflow-x:auto; border-radius:16px; background:rgba(255,255,255,.68); }
-.overview-status-strip > * { display:flex; align-items:baseline; gap:7px; min-width:max-content; padding:4px 16px; border:0; border-left:1px solid rgba(217,221,229,.78); background:transparent; color:#666c76; font-size:12px; line-height:18px; }
+.overview-status-strip > * { display:flex; align-items:baseline; gap:7px; min-width:max-content; padding:4px 16px; border:0; border-left:1px solid rgba(217,221,229,.78); background:transparent; color:var(--ui-muted); font-size:12px; line-height:18px; }
 .overview-status-strip > *:first-child { border-left:0; }
 .overview-status-strip button:hover { color:#111; }
 .overview-status-strip strong { color:#111; font-size:18px; line-height:24px; font-weight:650; }
@@ -358,7 +358,7 @@ html { scrollbar-gutter:stable; }
 .delight-canvas { position:fixed; inset:0; width:100vw; height:100vh; z-index:1400; pointer-events:none; }
 
 /* Student milestones: portfolio ready, first response, offer */
-.student-milestones { margin-top:16px; }
+.student-milestones,.student-files-panel { margin-bottom:var(--space-5); }
 .student-milestones ol { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
 .student-milestones li { display:flex; align-items:center; gap:12px; }
 .milestone-mark { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; border:1.5px dashed var(--ui-line); color:#fff; font-size:13px; font-weight:700; }
@@ -470,3 +470,14 @@ html { scrollbar-gutter:stable; }
 .field-hint { color:#b3363e; font-size:12px; font-weight:500; }
 .focus-search { width:100%; margin-top:12px; padding:10px 12px; border:1px solid transparent; border-radius:12px; background:var(--ui-bg); font:inherit; font-size:14px; }
 .notes-actions { flex-wrap:wrap; align-items:center; gap:8px; }
+
+/* The whole group card opens the group; the actions menu stays above the stretched button. */
+.editorial-group-footer > button::after { content:""; position:absolute; inset:0; border-radius:inherit; cursor:pointer; }
+.group-action-menu { z-index:1; }
+@media (min-width:701px) { .my-account .account-facts { grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); } }
+.owner-request-detail a { color:inherit; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+
+/* Text over the blue header needs a darker grey than text on white (4.5:1 on both). */
+.back-link,.page-heading,.board-heading,.profile-breadcrumb,.profile-header,.tabs,.profile-tabs,.overview-status-strip,.group-detail-bar { --ui-muted:#4f535d; }
+.profile-tabs span,.profile-empty,.notes-hint,.links-card p,.photo-editor p,.form-helper { color:var(--ui-muted); }
+.delete-student { color:#955050; }

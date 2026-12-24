@@ -418,7 +418,11 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await curator.getByRole('checkbox', { name: 'Выбрать для ДЗ: Синтетическая задача' }).check()
     await curator.getByRole('button', { name: /^Сформировать ДЗ/ }).click()
     await curator.getByRole('dialog', { name: 'Домашнее задание' }).locator('.dialog-actions').getByRole('button', { name: 'Закрыть' }).click()
+    // The same tasks reopen the existing draft instead of creating a twin.
+    await curator.getByRole('button', { name: /^Сформировать ДЗ/ }).click()
+    await curator.getByRole('dialog', { name: 'Домашнее задание' }).locator('.dialog-actions').getByRole('button', { name: 'Закрыть' }).click()
     await tab(curator, 'Домашние задания').click()
+    await expect(heading(curator, /^Домашнее задание · /)).toHaveCount(1)
     // Edits typed into the draft are issued with it, without a separate «Сохранить черновик».
     await curator.getByLabel('Название', { exact: true }).fill('Приёмочное ДЗ с правкой')
     await curator.getByLabel('Ссылка к заданию').fill('example.com/task')

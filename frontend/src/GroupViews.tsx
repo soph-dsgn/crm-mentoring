@@ -1,3 +1,5 @@
+import { plural } from './plural'
+import { searchable } from './searchable'
 import { useState, type MouseEvent } from 'react'
 import { motion } from 'framer-motion'
 import { ArchiveIcon as Archive, ArrowLeftIcon as ArrowLeft, CheckCircleIcon as CheckCircle, DotsThreeIcon as More, PencilSimpleIcon as Pencil, PlayIcon as Play, PlusIcon as Plus, ArrowCounterClockwiseIcon as RotateCcw, MagnifyingGlassIcon as Search, UsersIcon as Users } from '@phosphor-icons/react'
@@ -11,7 +13,6 @@ import { confetti } from './delight'
 import { ConfirmDialog } from './Dialogs'
 
 const order:GroupStatus[] = ['active','backlog','completed','archived']
-const plural = (n:number, one:string, few:string, many:string) => `${n} ${n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?few:many}`
 const fullDate = (date:string) => date?new Date(`${date}T00:00:00`).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'Дата не указана'
 const countdown = (group:Group) => { const days=daysUntil(group.status==='backlog'?group.startsAt:group.endsAt); if(days===null)return 'Дата не указана'; if(group.status==='backlog')return days<0?'Плановый старт прошёл — ожидает запуска':days===0?'Плановый старт сегодня':`До старта ${plural(days,'день','дня','дней')}`; if(group.status==='active')return days<0?'Плановый срок завершения прошёл':days===0?'Плановое завершение сегодня':`До завершения ${plural(days,'день','дня','дней')}`; return group.actualEndsAt?`Завершена ${dateLabel(group.actualEndsAt)}`:'Обучение завершено' }
 
@@ -33,7 +34,7 @@ export function GroupsPage({data,view,onView,filter,onFilter,onOpen,onStudent,on
   const card=(g:Group)=><div key={g.id}><GroupCard data={data} group={g} canWrite={canWrite(g)} mine={g.curatorId===currentUserId} onOpen={()=>onOpen(g.id)} onEdit={()=>onEdit(g)} onStatus={s=>s==='completed'&&g.status==='active'?setCompleting(g):onStatus(g,s)} onDelete={()=>onDelete(g)}/></div>
   // The owner sees every group, one section per curator: own groups first, then curators by name.
   const curatorSections=[...new Set(groups.map(g=>g.curatorId||''))].map(id=>({id,mine:id===currentUserId,name:groups.find(g=>g.curatorId===id)?.curatorName||'Куратор не назначен',groups:groups.filter(g=>(g.curatorId||'')===id)})).sort((a,b)=>Number(b.mine)-Number(a.mine)||a.name.localeCompare(b.name,'ru'))
-  const query=search.trim().toLocaleLowerCase('ru-RU')
+  const query=searchable(search)
   const activeStudents=data.students.filter(s=>!s.archivedAt)
   const unassignedCount=activeStudents.filter(s=>!s.groupId).length
   const students=data.students.filter(s=>(showArchived||!s.archivedAt)&&(studentGroup==='all'||(studentGroup==='none'?!s.groupId:s.groupId===studentGroup))&&(studentStage==='all'||(s.stageKnown!==false&&s.stage===studentStage))&&s.name.toLocaleLowerCase('ru-RU').includes(query))

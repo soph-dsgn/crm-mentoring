@@ -5,6 +5,7 @@ import { usersApi } from './api/users'
 import FocusOfDay from './FocusOfDay'
 import { allowOnce, confetti } from './delight'
 import { PlusIcon as Plus } from '@phosphor-icons/react'
+import type { OwnerRequestRead } from './api/ownerRequests'
 import { activeTasks, APPROVAL_STATUS, approvalState, dateLabel, groupProgress, needsAnyaApproval } from './data'
 import type { AppData, Group, StrategyTask, Student } from './types'
 
@@ -12,7 +13,7 @@ type Attention = { student: Student; blockers: number; stale: boolean }
 type Props = {
   data: AppData; activeGroups: Group[]; tasks: StrategyTask[]; attention: Attention[]; upcoming: StrategyTask[]
   onGroup: (id: string) => void; onStudent: (id: string) => void; onTask: (id: string) => void; onReview: (id: string) => void
-  onNewGroup: () => void; onStrategies: () => void; onAnya: () => void; onHomework: () => void; canLaunch?: (group: Group) => boolean
+  onNewGroup: () => void; onStrategies: () => void; onAnya: () => void; onHomework: () => void; requests?: OwnerRequestRead[]; onRequest?: (id: string) => void; canLaunch?: (group: Group) => boolean
   /** «Мой день»: who is looking, so the owner can switch between own students and everyone. */
   userName?: string; currentUserId?: string; isOwner?: boolean; now?: Date; showGreeting?: boolean; showWeeklySummary?: boolean; focus?: Focus | null; onFocus?: (taskIds: string[]) => Promise<void>
 }
@@ -44,7 +45,7 @@ function greeting(now: Date): string {
   return hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 ? 'Добрый вечер' : 'Доброй ночи'
 }
 
-export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true, showWeeklySummary = true, focus = null, onFocus }: Props) {
+export default function PlanOverview({ data, activeGroups, attention, onGroup, onStudent, onTask, onReview, onNewGroup, onStrategies, onAnya, onHomework, requests = [], onRequest, canLaunch, userName = '', currentUserId = '', isOwner = false, now = new Date(), showGreeting = true, showWeeklySummary = true, focus = null, onFocus }: Props) {
   const [scope, setScope] = useState<'mine' | 'all'>('all')
   const [teamOffers, setTeamOffers] = useState<TeamOffers | null>(null)
   useEffect(() => {
@@ -94,8 +95,13 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
   const needsCare = attention.filter(item => studentIds.has(item.student.id))
   const recentOffers = data.students.filter(student => student.offerOn && daysSince(student.offerOn, now) <= 30).sort((a, b) => (b.offerOn ?? '').localeCompare(a.offerOn ?? ''))
 
+  // Curators set tasks for Anya: a new one waits for her answer, one in progress comes back on its due day.
+  const requestRows = isOwner ? requests.filter(item => item.status === 'new' || (item.status === 'in_progress' && item.due_date !== null && item.due_date <= todayKey))
+    .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.created_at.localeCompare(b.created_at)) : []
+  const overdue = (item: OwnerRequestRead) => item.due_date !== null && item.due_date < todayKey
+
   const name = userName.trim().split(/\s+/)[0]
-  const summary = [reviews.length && plural(reviews.length, 'работа ждёт', 'работы ждут', 'работ ждут') + ' проверки', anyaRows.length && (isOwner ? `${anyaRows.length} на согласовании` : `${anyaRows.length} по согласованиям`), quiet.length && `${quiet.length} давно без движения`].filter(Boolean).join(' · ')
+  const summary = [reviews.length && plural(reviews.length, 'работа ждёт', 'работы ждут', 'работ ждут') + ' проверки', requestRows.length && plural(requestRows.length, 'задача от кураторов', 'задачи от кураторов', 'задач от кураторов'), anyaRows.length && (isOwner ? `${anyaRows.length} на согласовании` : `${anyaRows.length} по согласованиям`), quiet.length && `${quiet.length} давно без движения`].filter(Boolean).join(' · ')
 
   return <div className="workspace-board overview-workspace">
     <div className="board-heading overview-day-heading">
@@ -115,6 +121,7 @@ export default function PlanOverview({ data, activeGroups, attention, onGroup, o
       {onFocus && <FocusOfDay tasks={tasks} pinned={pinned} person={person} onTask={onTask} onSave={onFocus}/>}
       {reviews.length > 0 && <Panel title={`Ждёт проверки · ${reviews.length}`} subtitle="Сначала те, что ждут дольше" rows={reviews.map(h => ({ id: h.id, title: h.title, detail: `${person(h.studentId)} · сдано ${dateLabel(h.submittedAt.slice(0, 10))}`, actionLabel: 'Проверить', action: () => onReview(h.id) }))} action={{ label: 'Вся очередь', run: onHomework }}/>}
       {anyaRows.length > 0 && <Panel title={isOwner ? `Ждут вашего решения · ${anyaRows.length}` : `Согласования · ${anyaRows.length}`} subtitle={isOwner ? 'Задачи, которые кураторы передали на проверку' : 'Сначала вернувшиеся с правками'} rows={anyaRows.map(t => ({ id: t.id, title: t.title, detail: `${person(t.studentId)} · ${APPROVAL_STATUS[approvalState(t)]}`, actionLabel: 'Открыть', action: () => onTask(t.id) }))} action={{ label: 'Задачи Ани', run: onAnya }}/>}
+      {requestRows.length > 0 && <Panel title={`Задачи от кураторов · ${requestRows.length}`} subtitle="Новые и те, у которых подошёл срок" rows={requestRows.map(item => ({ id: item.id, title: item.title, detail: [item.author_name, item.due_date && `${overdue(item) ? 'просрочено' : 'срок'} ${dateLabel(item.due_date)}`].filter(Boolean).join(' · '), actionLabel: 'Открыть', action: () => onRequest?.(item.id) }))}/>}
       {inProgress.length > 0 && <Panel className="overview-panel-upcoming" title={`В работе · ${inProgress.length}`} subtitle="Ученики двигаются в своём темпе" rows={inProgress.map(({ task, days }) => ({ id: task.id, title: task.title, detail: `${person(task.studentId)} · в работе ${daysLabel(days)}`, actionLabel: 'Открыть', action: () => onTask(task.id) }))}/>}
       {(quiet.length > 0 || needsCare.length > 0) && <Panel title={`Давно без движения · ${quiet.length + needsCare.length}`} subtitle="Можно мягко напомнить или спросить, чем помочь" rows={[
         ...needsCare.map(item => ({ id: `student-${item.student.id}`, title: item.student.name, detail: [item.blockers && `${item.blockers} ${item.blockers === 1 ? 'задача заблокирована' : 'задачи заблокированы'}`, item.stale && 'стратегия давно не менялась'].filter(Boolean).join(' · '), actionLabel: 'Профиль', action: () => onStudent(item.student.id) })),

@@ -3,9 +3,9 @@ import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CaretDownIcon as Ch
 import Select from './Select'
 import TaskCard from './TaskCard'
 import { copyText } from './clipboard'
-import { APPROVAL_STATUS, homeworkDescription, homeworkText, REVIEW_STATUS, STUDY_STATUS, taskColumn, stageLabel } from './data'
+import { APPROVAL_STATUS, dateLabel, homeworkDescription, homeworkText, REVIEW_STATUS, STUDY_STATUS, taskColumn, today, stageLabel } from './data'
 import type { Homework, StrategySection, StrategyTask, Student, StudyStatus } from './types'
-import { DeleteConfirmDialog, Dialog, InputDialog, NoticeDialog } from './Dialogs'
+import { ConfirmDialog, DeleteConfirmDialog, Dialog, InputDialog, NoticeDialog } from './Dialogs'
 import { strategyErrorMessage, studyStatusOptions } from './strategies/strategyState'
 import { parseTaskLines } from './strategies/taskLines'
 
@@ -19,6 +19,8 @@ type Props = {
   onRestoreTask?: (task:StrategyTask)=>void; onDeleteTask?: (task:StrategyTask)=>void
   onChangeSection: (id:string,sectionId:string)=>void
   onGenerate: (ids:string[],title:string,text:string)=>string|Promise<string>
+  /** The student's homeworks: an identical draft is reopened, a task already handed out needs a confirmation. */
+  homeworks?: Homework[]
   onUpdateHomework: (id:string,patch:Partial<Homework>)=>void|Promise<void>
   /** Creates plain tasks from titles: the fast way to fill a strategy right in the CRM. */
   onQuickAdd?: (sectionId:string,titles:string[])=>Promise<void>
@@ -48,7 +50,7 @@ function QuickAdd({sectionTitle,onAdd,focusKey}:{sectionTitle:string;onAdd:(titl
   </form>
 }
 
-export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus,onAddTask,onAddSection,onRenameSection,onDeleteSection,onMoveTask,onMoveSection,onChangeSection,onGenerate,onUpdateHomework,canEdit=true,serverManaged=false,hasStrategy=true,onCreateStrategy,onImportStrategy,onTemplateStrategy,onSaveTemplate,onRestoreTask,onDeleteTask,onQuickAdd,quickFillKey=0}:Props) {
+export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus,onAddTask,onAddSection,onRenameSection,onDeleteSection,onMoveTask,onMoveSection,onChangeSection,onGenerate,onUpdateHomework,canEdit=true,serverManaged=false,hasStrategy=true,onCreateStrategy,onImportStrategy,onTemplateStrategy,onSaveTemplate,onRestoreTask,onDeleteTask,onQuickAdd,quickFillKey=0,homeworks=[]}:Props) {
   const [focusRequest,setFocusRequest] = useState(quickFillKey)
   useEffect(()=>{if(quickFillKey)setFocusRequest(quickFillKey)},[quickFillKey])
   const [collapsed,setCollapsed] = useState<string[]>([])
@@ -67,6 +69,7 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
   const [copied,setCopied] = useState(false)
   const [copyError,setCopyError] = useState('')
   const [draftPending,setDraftPending] = useState(false)
+  const [repeated,setRepeated] = useState<string[]>([])
   const draftPendingRef=useRef(false)
   const archived = tasks.filter(task=>task.archivedAt).sort((a,b)=>(b.archivedAt||'').localeCompare(a.archivedAt||''))
   const liveTasks = tasks.filter(task=>!task.archivedAt)
@@ -93,13 +96,18 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
       setAddingSection(false)
     }
   }
-  const generate = async () => {
+  const generate = async (confirmed=false) => {
     const chosen=tasks.filter(task=>selected.includes(task.id)).sort((a,b)=>(sectionOrder.get(a.sectionId)??999999)-(sectionOrder.get(b.sectionId)??999999)||a.order-b.order)
     if (!chosen.length||draftPendingRef.current) return
+    const sameDraft=homeworks.find(homework=>!homework.deletedAt&&homework.status==='draft'&&homework.items.length===chosen.length&&homework.items.every(item=>selected.includes(item.taskId)))
+    if(sameDraft){setDraftId(sameDraft.id);setDraftText(sameDraft.text);setCopied(false);setCopyError('');return}
+    const handedOut=new Set(homeworks.filter(homework=>!homework.deletedAt&&!['draft','accepted'].includes(homework.status)).flatMap(homework=>homework.items.map(item=>item.taskId)))
+    const again=chosen.filter(task=>handedOut.has(task.id))
+    if(again.length&&!confirmed){setRepeated(again.map(task=>task.title));return}
     const items=chosen.map(task=>({taskId:task.id,title:task.title,description:homeworkDescription(task),url:task.url,materials:[...task.materials],dueAt:task.dueAt,priority:task.priority??''}))
     const message=homeworkText('✳️ Домашнее задание',items)
     draftPendingRef.current=true;setDraftPending(true);setCopyError('')
-    try { const id=await onGenerate(chosen.map(task=>task.id),'Домашнее задание',message);if(id){setDraftId(id);setDraftText(message);setCopied(false)} }
+    try { const id=await onGenerate(chosen.map(task=>task.id),`Домашнее задание · ${dateLabel(today())}`,message);if(id){setDraftId(id);setDraftText(message);setCopied(false)} }
     catch { setCopyError('Не удалось создать черновик. Обновите данные и повторите попытку') }
     finally { draftPendingRef.current=false;setDraftPending(false) }
   }
@@ -153,9 +161,10 @@ export default function StrategyPlan({student,sections,tasks,onOpenTask,onStatus
     {archived.length>0&&<section className="study-archive"><button className="study-section-toggle" aria-expanded={archiveOpen} onClick={()=>setArchiveOpen(value=>!value)}><ChevronDown size={18} className={archiveOpen?'':'closed'}/><strong>Архив задач</strong><span>{archived.length}</span></button>{archiveOpen&&<div className="study-archive-body"><p className="study-archive-hint">Задачи в архиве не видны в стратегии. Удалить навсегда можно только отсюда</p>{archived.map(task=><div className="study-archive-row" key={task.id}><button className="study-archive-title" onClick={()=>onOpenTask(task.id)}><strong>{task.title}</strong><small>{sections.find(item=>item.id===task.sectionId)?.title||'Без раздела'} · {STUDY_STATUS[task.studyStatus]}</small></button>{canEdit&&<div className="study-archive-actions">{onRestoreTask&&<button className="btn secondary" onClick={()=>onRestoreTask(task)}>Восстановить</button>}{onDeleteTask&&<button className="btn danger" onClick={()=>onDeleteTask(task)}><Trash size={15}/> Удалить навсегда</button>}</div>}</div>)}</div>}</section>}
     {canEdit&&<form className="study-new-section" onSubmit={event=>{event.preventDefault();void submitSection()}}><input aria-label="Название нового раздела" placeholder="Название нового раздела" disabled={addingSection} maxLength={255} value={newSection} onChange={event=>setNewSection(event.target.value)}/><button className="btn secondary" type="submit" disabled={addingSection||!newSection.trim()}><Plus size={16} weight="regular"/> Добавить раздел</button></form>}
     {sectionError&&<p role="alert">{sectionError}</p>}
-    <Dialog open={Boolean(draftId)} title="Домашнее задание" onClose={()=>{if(!draftPending)setDraftId('')}} dismissible={!draftPending} wide><div className="form"><p>Черновик сохранён в истории ученика. Отредактируйте сообщение и скопируйте его для Telegram</p><textarea className="homework-preview-text" readOnly={copied||draftPending} rows={Math.min(20,Math.max(9,selected.length*4))} value={draftText} onChange={event=>{setDraftText(event.target.value);if(!serverManaged)void onUpdateHomework(draftId,{text:event.target.value})}}/>{copied&&<p>Текст сохранён и скопирован. Выдайте ДЗ в профиле ученика</p>}{copyError&&<p role="alert">{copyError}</p>}<div className="dialog-actions"><button className="btn secondary" disabled={draftPending} onClick={()=>setDraftId('')}>Закрыть</button><button className="btn dark" disabled={draftPending||copied} onClick={()=>void copy()}>{draftPending?'Сохраняем…':copied?'Скопировано':'Скопировать текст'}</button></div></div></Dialog>
+    <Dialog open={Boolean(draftId)} title="Домашнее задание" onClose={()=>{if(!draftPending)setDraftId('')}} dismissible={!draftPending} wide><div className="form"><p>Черновик сохранён в истории ученика. Отредактируйте сообщение и скопируйте его для Telegram</p><textarea className="homework-preview-text" aria-label="Текст домашнего задания" readOnly={copied||draftPending} rows={Math.min(20,Math.max(9,selected.length*4))} value={draftText} onChange={event=>{setDraftText(event.target.value);if(!serverManaged)void onUpdateHomework(draftId,{text:event.target.value})}}/>{copied&&<p>Текст сохранён и скопирован. Выдайте ДЗ в профиле ученика</p>}{copyError&&<p role="alert">{copyError}</p>}<div className="dialog-actions"><button className="btn secondary" disabled={draftPending} onClick={()=>setDraftId('')}>Закрыть</button><button className="btn dark" disabled={draftPending||copied} onClick={()=>void copy()}>{draftPending?'Сохраняем…':copied?'Скопировано':'Скопировать текст'}</button></div></div></Dialog>
     <InputDialog open={Boolean(renameSection)} title="Переименовать раздел" label="Название раздела" initialValue={renameSection?.title||''} onConfirm={title=>renameSection ? onRenameSection(renameSection.id,title) : undefined} onClose={()=>setRenameSection(null)}/>
     <DeleteConfirmDialog open={Boolean(deleteSection)} title="Удалить раздел?" description={`Раздел «${deleteSection?.title||''}» будет удалён`} confirmLabel="Удалить раздел" getErrorMessage={strategyErrorMessage} onConfirm={()=>deleteSection ? onDeleteSection(deleteSection.id) : undefined} onClose={()=>setDeleteSection(null)}/>
+    <ConfirmDialog open={repeated.length>0} title="Выдать задачи ещё раз?" description={`Уже есть в незавершённом ДЗ: ${repeated.map(title=>`«${title}»`).join(', ')}. Сдать задачу можно только в одном из них`} confirmLabel="Всё равно сформировать" onConfirm={()=>{setRepeated([]);void generate(true)}} onClose={()=>setRepeated([])}/>
     <NoticeDialog open={sectionNotice} title="Раздел пока нельзя удалить" description="Сначала переместите задачи в другой раздел" onClose={()=>setSectionNotice(false)}/>
   </div>
 }

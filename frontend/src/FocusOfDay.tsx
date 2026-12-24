@@ -1,9 +1,9 @@
+import { searchable } from './searchable'
 import { useState } from 'react'
 import type { StrategyTask as Task } from './types'
 
 const LIMIT = 3
 const VISIBLE = 40
-const searchable = (value: string) => value.toLocaleLowerCase('ru').replace(/ё/g, 'е')
 
 /** «Фокус дня»: up to three tasks pinned for today; tomorrow starts with an empty list. */
 export default function FocusOfDay({ tasks, pinned, person, onTask, onSave }: {

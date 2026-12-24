@@ -35,6 +35,7 @@ try {
   assert.doesNotMatch(deniedMarkup, /Новый куратор/)
 
   assert.equal(accounts.accountErrorMessage(new api.ApiError(409, 'login_conflict', 'Conflict')), 'Этот логин уже используется')
+  assert.match(accounts.accountErrorMessage(new api.ApiError(422, 'invalid_login', 'Invalid')), /3–64 символа, латинские буквы/)
   assert.equal(accounts.accountErrorMessage(new api.ApiError(403, 'forbidden', 'Forbidden')), 'Недостаточно прав для этого действия')
   assert.equal(accounts.accountErrorMessage(new api.ApiError(0, 'connection_error', 'Offline')), 'Не удалось подключиться к серверу')
   assert.equal(accounts.accountErrorMessage(new Error('Internal details')), 'Не удалось выполнить действие')

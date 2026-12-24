@@ -4,6 +4,7 @@ import type { OwnerRequestRead } from './api/ownerRequests'
 import { OWNER_REQUEST_STATUS } from './anya/useOwnerRequests'
 import { HOMEWORK_STATUS, STUDY_STATUS } from './data'
 import { useCalmMotion } from './motion'
+import { searchable } from './searchable'
 import type { AppData } from './types'
 
 export type PaletteCommand = { id: string; label: string; hint?: string; run: () => void }
@@ -27,8 +28,8 @@ export default function CommandPalette({ data, requests, commands, onStudent, on
   const listId = useId()
   const [term, setTerm] = useState('')
   const [active, setActive] = useState(0)
-  const query = term.trim().toLocaleLowerCase('ru-RU')
-  const matches = (value: string) => value.toLocaleLowerCase('ru-RU').includes(query)
+  const query = searchable(term)
+  const matches = (value: string) => searchable(value).includes(query)
   const studentName = (id: string | null) => data.students.find(student => student.id === id)?.name ?? ''
   const groupName = (id: string) => data.groups.find(group => group.id === id)?.name || 'Без группы'
 

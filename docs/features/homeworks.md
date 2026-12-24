@@ -31,6 +31,12 @@
 `/api/v1/strategies/{id}/homeworks`, `/api/v1/homeworks/{id}`, `transitions`, `archive`,
 `restore`.
 
+## Повторы
+
+- Если черновик с тем же набором задач уже есть, «Сформировать ДЗ» откроет его, а не создаст новый
+- Если задача уже есть в незавершённом ДЗ, CRM предупредит: сдать её можно только в одном из них
+- В названии нового ДЗ стоит дата: «Домашнее задание · 24 дек.»
+
 ## Где в коде
 
 `backend/app/modules/homeworks/`, `frontend/src/HomeworkPage.tsx`, `frontend/src/learning/`.
