@@ -610,8 +610,8 @@ def advance_stage_if_complete(
 ) -> None:
     """Move the student to the next stage once every task of the current stage is done.
 
-    Runs only when a task of the current stage is completed, so a stage the curator set by
-    hand stays until the next task of that stage is finished.
+    Runs only when an open task of the current stage is completed or archived, so a stage the
+    curator set by hand stays until the next such task is closed.
     """
     student = database.scalar(
         select(Student)
@@ -666,9 +666,9 @@ def advance_stage_if_complete(
 
 
 STUDY_TRANSITIONS = {
-    StudyStatus.NOT_STARTED: {StudyStatus.IN_PROGRESS, StudyStatus.HOLD},
-    StudyStatus.IN_PROGRESS: {StudyStatus.HOLD, StudyStatus.DONE},
-    StudyStatus.HOLD: {StudyStatus.IN_PROGRESS, StudyStatus.DONE},
+    StudyStatus.NOT_STARTED: {StudyStatus.IN_PROGRESS, StudyStatus.HOLD, StudyStatus.DONE},
+    StudyStatus.IN_PROGRESS: {StudyStatus.NOT_STARTED, StudyStatus.HOLD, StudyStatus.DONE},
+    StudyStatus.HOLD: {StudyStatus.NOT_STARTED, StudyStatus.IN_PROGRESS, StudyStatus.DONE},
     StudyStatus.DONE: {StudyStatus.IN_PROGRESS},
 }
 
@@ -746,6 +746,9 @@ def set_task_archived(
         target_group_id=_group_id(database, task.strategy_id),
         details={"task_id": task.id},
     )
+    # Archiving the last open task of a stage finishes it just like completing that task.
+    if archived and task.study_status is not StudyStatus.DONE:
+        advance_stage_if_complete(database, actor, task.strategy_id, now, {task.section_id})
     return task
 
 

@@ -94,6 +94,51 @@ def test_manual_stage_is_kept_until_next_completion(business_api) -> None:
     assert _stage(client, headers, student) == "start"
 
 
+def test_archiving_the_last_open_task_finishes_the_stage(business_api) -> None:
+    client, factory = business_api
+    headers, student, sections = _setup(client, factory)
+
+    def archive(task):
+        response = client.post(
+            f"/api/v1/strategy-tasks/{task['id']}/archive",
+            json={"expected_version": task["version"]},
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
+
+    # Nothing is done yet: an emptied stage is not a finished one.
+    archive(_task(client, headers, sections["01"], "Лишняя"))
+    assert _stage(client, headers, student) == "start"
+
+    done = _task(client, headers, sections["01"], "Знакомство")
+    leftover = _task(client, headers, sections["01"], "Анкета")
+    _finish(client, headers, done)
+    assert _stage(client, headers, student) == "start"
+    archive(leftover)
+    assert _stage(client, headers, student) == "training"
+
+
+def test_study_status_moves_directly_and_back(business_api) -> None:
+    client, factory = business_api
+    headers, _, sections = _setup(client, factory)
+    task = _task(client, headers, sections["01"], "Знакомство")
+    version = task["version"]
+    for status in ("in_progress", "not_started", "hold", "not_started", "done"):
+        response = client.post(
+            f"/api/v1/strategy-tasks/{task['id']}/study-status",
+            json={"expected_version": version, "study_status": status},
+            headers=headers,
+        )
+        assert response.status_code == 200, (status, response.text)
+        version = response.json()["version"]
+    denied = client.post(
+        f"/api/v1/strategy-tasks/{task['id']}/study-status",
+        json={"expected_version": version, "study_status": "not_started"},
+        headers=headers,
+    )
+    assert denied.json()["error"]["code"] == "invalid_status_transition"
+
+
 def test_last_stage_and_unknown_stage_do_not_advance(business_api) -> None:
     client, factory = business_api
     headers, student, sections = _setup(client, factory)

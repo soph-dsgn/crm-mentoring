@@ -10,6 +10,8 @@ from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
 from app.modules.auth.authorization import can_update_student, is_owner, student_write_condition
 from app.modules.groups.models import Group, GroupStatus
+from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.service import notify
 from app.modules.strategies.models import Strategy, StrategySection
 from app.modules.students.models import Student
 from app.modules.students.schemas import StudentCreate, StudentTransfer, StudentUpdate
@@ -278,6 +280,18 @@ def transfer_student(
         target_group_id=target_id,
         details={"student_id": student.id, "source_group_id": source_id},
     )
+    if source_id is None:
+        # The creator loses the right to edit an unassigned student once another curator takes them.
+        notify(
+            database,
+            [student.created_by_user_id],
+            actor=actor,
+            kind=NotificationKind.STUDENT_TAKEN,
+            target_type=NotificationTarget.STUDENT,
+            target_id=student.id,
+            # The group belongs to another curator, so its name stays out of the message.
+            title=student.name,
+        )
     return student
 
 

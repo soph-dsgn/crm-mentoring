@@ -329,7 +329,7 @@ def test_task_lifecycle_history_and_mass_assignment(strategy_api) -> None:
 
     invalid_jump = client.post(
         f"/api/v1/strategy-tasks/{task['id']}/study-status",
-        json={"expected_version": 1, "study_status": "done"},
+        json={"expected_version": 1, "study_status": "not_started"},
         headers=headers,
     )
     started = client.post(

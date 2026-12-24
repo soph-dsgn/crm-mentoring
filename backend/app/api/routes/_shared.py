@@ -36,7 +36,10 @@ def raise_integrity_conflict(database: Session, error: IntegrityError) -> None:
         ),
         ("normalized_login", "login_conflict", "Login is already in use", 409),
         ("users.login", "login_conflict", "Login is already in use", 409),
+        # PostgreSQL names the constraint, SQLite names the column.
+        ("uq_users_login", "login_conflict", "Login is already in use", 409),
         ("students.user_id", "student_account_exists", "Student already has an account", 409),
+        ("uq_students_user_id", "student_account_exists", "Student already has an account", 409),
         (
             "curator_has_groups",
             "curator_has_groups",

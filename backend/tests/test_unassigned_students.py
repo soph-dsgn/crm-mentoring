@@ -167,6 +167,29 @@ def test_any_curator_claims_unassigned_student_and_creator_then_loses_access(
     assert taken_back.status_code == 404
 
 
+def test_creator_is_told_when_another_curator_takes_the_student(business_api) -> None:
+    client, factory = business_api
+    creator = add_user(client, factory, "creator")
+    other = add_user(client, factory, "other")
+    group = add_group(factory, other, "Чужая группа")
+    student = create_unassigned(client, authenticate(client, creator.login), "Зоя")
+
+    taken = client.post(
+        f"/api/v1/students/{student['id']}/transfer",
+        json={"expected_version": 1, "target_group_id": group.id},
+        headers=authenticate(client, other.login),
+    )
+    assert taken.status_code == 200, taken.text
+
+    assert client.get("/api/v1/notifications").json()["items"] == []
+    authenticate(client, creator.login)
+    items = client.get("/api/v1/notifications").json()["items"]
+    assert [(item["kind"], item["title"], item["target_id"]) for item in items] == [
+        ("student_taken", "Зоя", student["id"])
+    ]
+    assert "Чужая группа" not in str(items)
+
+
 def test_owner_sees_every_group_and_curators_only_their_own(business_api) -> None:
     client, factory = business_api
     owner = add_user(client, factory, "owner", owner=True)

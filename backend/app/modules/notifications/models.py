@@ -22,12 +22,14 @@ class NotificationKind(enum.StrEnum):
     OWNER_REQUEST_STATUS = "owner_request_status"
     OWNER_REQUEST_COMMENT = "owner_request_comment"
     THANKS = "thanks"
+    STUDENT_TAKEN = "student_taken"
 
 
 class NotificationTarget(enum.StrEnum):
     TASK = "task"
     HOMEWORK = "homework"
     OWNER_REQUEST = "owner_request"
+    STUDENT = "student"
 
 
 class Notification(Base):
