@@ -23,9 +23,9 @@ from app.modules.students.models import Student
 from app.modules.students.schemas import (
     StudentCreate,
     StudentList,
+    StudentListItem,
     StudentRead,
     StudentSelfRead,
-    StudentSummary,
     StudentTransfer,
     StudentUpdate,
     TeamOffers,
@@ -69,7 +69,7 @@ def list_students_endpoint(
     )
     database.commit()
     return StudentList(
-        items=[StudentSummary.model_validate(student) for student in students],
+        items=[StudentListItem.model_validate(student) for student in students],
         next_cursor=next_cursor,
     )
 
@@ -112,7 +112,7 @@ def list_unassigned_students_endpoint(database: Database, context: QueryContext)
     students = list_unassigned_students(database, context.user)
     database.commit()
     return StudentList(
-        items=[StudentSummary.model_validate(student) for student in students], next_cursor=None
+        items=[StudentListItem.model_validate(student) for student in students], next_cursor=None
     )
 
 

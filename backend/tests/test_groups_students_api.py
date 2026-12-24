@@ -888,3 +888,26 @@ def test_student_transfer_is_versioned_and_preserves_account(business_api) -> No
         saved = database.get(Student, student.id)
         assert saved.user_id == account.id
         assert saved.group_id == other_curator.id
+
+
+def test_reactivated_group_forgets_its_completion_date(business_api) -> None:
+    client, factory = business_api
+    curator = add_user(client, factory, "curator")
+    group = add_group(factory, curator)
+    headers = authenticate(client, curator.login)
+    path = f"/api/v1/groups/{group.id}"
+
+    completed = client.patch(
+        path,
+        json={"expected_version": 1, "status": "completed", "actual_ends_at": "2026-12-24"},
+        headers=headers,
+    )
+    assert completed.json()["actual_ends_at"] == "2026-12-24"
+    # The edit form sends every field back, the stale date included.
+    reactivated = client.patch(
+        path,
+        json={"expected_version": 2, "status": "active", "actual_ends_at": "2026-12-24"},
+        headers=headers,
+    )
+    assert reactivated.status_code == 200, reactivated.text
+    assert reactivated.json()["actual_ends_at"] is None

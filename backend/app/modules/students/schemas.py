@@ -179,18 +179,26 @@ class StudentSummary(BaseModel):
     version: int
 
 
-class StudentRead(StudentSummary):
+class StudentListItem(StudentSummary):
+    """What curators see on cards, the graduation summary and «Мой день» without a full profile."""
+
+    positions: list[str]
+    desired_position: str
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
+
+
+class StudentRead(StudentListItem):
     user_id: str | None
     created_by_user_id: str | None = None
     age: int | None
-    positions: list[str]
     documents: list[dict[str, str]]
     photo: str
     avatar_index: int
     stage_known: bool | None
     starts_at: date | None
     level: str
-    desired_position: str
     career_goal: str
     links: dict[str, str]
     background: str
@@ -203,9 +211,6 @@ class StudentRead(StudentSummary):
     point_a: str
     point_b: str
     notes: str
-    portfolio_ready_on: date | None = None
-    first_response_on: date | None = None
-    offer_on: date | None = None
     strategy_updated_at: datetime
     created_at: datetime
 
@@ -233,5 +238,5 @@ class StudentSelfRead(StudentSummary):
 
 
 class StudentList(BaseModel):
-    items: list[StudentSummary]
+    items: list[StudentListItem]
     next_cursor: str | None

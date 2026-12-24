@@ -136,3 +136,27 @@ def test_weekly_summary_counts_only_own_last_week(business_api) -> None:
         "stages_passed": 1,
         "offers": 1,
     }
+
+
+def test_student_lists_carry_positions_and_milestones(business_api) -> None:
+    client, factory = business_api
+    curator = add_user(client, factory, "curator")
+    group = add_group(factory, curator, "Группа")
+    headers = authenticate(client, curator.login)
+    today = date.today().isoformat()
+    fields = {
+        "positions": ["product_ux_ui"],
+        "desired_position": "Дизайнер",
+        "portfolio_ready_on": today,
+        "first_response_on": today,
+        "offer_on": today,
+    }
+    for path in (f"/api/v1/groups/{group.id}/students", "/api/v1/students"):
+        created = client.post(path, json={"name": "Ученица", **fields}, headers=headers)
+        assert created.status_code == 201, created.text
+
+    for path in (f"/api/v1/groups/{group.id}/students", "/api/v1/students/unassigned"):
+        (item,) = client.get(path, headers=headers).json()["items"]
+        assert {key: item[key] for key in fields} == fields
+        # Lists stay light: private notes and the photo are only in the full profile.
+        assert not {"notes", "personal_notes", "photo"} & item.keys()

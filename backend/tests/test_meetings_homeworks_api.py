@@ -417,6 +417,10 @@ def test_homework_submit_revision_accept_and_review_lock(learning_api) -> None:
     )
     assert blocked.status_code == 409, blocked.text
 
+    for feedback in ({}, {"curator_feedback": "  "}):
+        silent = transition(client, curator_headers, homework, "revision", **feedback)
+        assert silent.status_code == 422
+        assert silent.json()["error"]["code"] == "feedback_required"
     revision = transition(
         client,
         curator_headers,
@@ -514,7 +518,12 @@ def test_task_cannot_have_two_active_homework_reviews(learning_api) -> None:
     assert conflict.json()["error"]["code"] == "task_review_conflict"
 
     curator_headers = authenticate(client, curator.login)
-    assert transition(client, curator_headers, first, "revision").status_code == 200
+    assert (
+        transition(
+            client, curator_headers, first, "revision", curator_feedback="Правки"
+        ).status_code
+        == 200
+    )
     student_headers = authenticate(client, student_user.login)
     assert transition(client, student_headers, first, "progress").status_code == 200
     curator_headers = authenticate(client, curator.login)
@@ -986,7 +995,11 @@ def test_concurrent_acceptance_and_revision_keep_task_consistent(learning_api) -
         barrier.wait()
         return test_client.post(
             f"/api/v1/homeworks/{homework['id']}/transitions",
-            json={"expected_version": homework["version"], "status": target},
+            json={
+                "expected_version": homework["version"],
+                "status": target,
+                "curator_feedback": "Решение",
+            },
             headers=headers,
         ).status_code
 
@@ -1080,7 +1093,10 @@ def test_curator_resubmission_cannot_erase_all_evidence(learning_api) -> None:
         ).status_code
         == 200
     )
-    assert transition(client, headers, homework, "revision").status_code == 200
+    assert (
+        transition(client, headers, homework, "revision", curator_feedback="Правки").status_code
+        == 200
+    )
     rejected = transition(
         client, headers, homework, "submitted", submission_text="", submission_links={}
     )

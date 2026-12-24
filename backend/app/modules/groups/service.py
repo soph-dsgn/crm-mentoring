@@ -91,6 +91,11 @@ def update_group(
     if group.status is GroupStatus.ARCHIVED:
         raise _conflict("group_archived", "Restore the group before editing it")
     values = payload.model_dump(exclude={"expected_version"}, exclude_unset=True)
+    if group.status is GroupStatus.COMPLETED and values.get("status") in {
+        GroupStatus.BACKLOG,
+        GroupStatus.ACTIVE,
+    }:
+        values["actual_ends_at"] = None
     starts_at = values.get("starts_at", group.starts_at)
     ends_at = values.get("ends_at", group.ends_at)
     actual_ends_at = values.get("actual_ends_at", group.actual_ends_at)

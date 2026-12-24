@@ -395,6 +395,8 @@ def transition_homework(
         )
         if not submission_text.strip() and not submission_links:
             raise ApiError(422, "submission_required", "Submission text or link is required")
+    if payload.status is HomeworkStatus.REVISION and not (payload.curator_feedback or "").strip():
+        raise ApiError(422, "feedback_required", "Explain what to fix before returning the work")
     scope = (
         _student_scope(homework.strategy_id, actor)
         if is_student
