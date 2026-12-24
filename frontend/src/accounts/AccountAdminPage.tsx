@@ -65,6 +65,7 @@ export function TemporaryCredentialDialog({ credential, onClose }: { credential:
     title="Временные данные для входа"
     description="Пароль показывается только сейчас. После закрытия восстановить его нельзя"
     onClose={onClose}
+    dismissible={false}
   >
     {credential&&<div className="credential-content">
       <div><span>Логин</span><code>{credential.login}</code></div>
@@ -114,6 +115,9 @@ function CreateCuratorDialog({ open, onClose, onCreated }: { open: boolean; onCl
   </Dialog>
 }
 
+// Names may repeat, so the login stays next to the name.
+const curatorOption = (curator: CuratorSummary) => curator.display_name?.trim() ? `${curator.display_name.trim()} · ${curator.login}` : curator.login
+
 function CuratorSelectionDialog({ open, title, description, confirmLabel, curators, onClose, onConfirm }: { open: boolean; title: string; description: string; confirmLabel: string; curators: CuratorSummary[]; onClose: () => void; onConfirm: (curatorId: string) => Promise<void> }) {
   const [curatorId, setCuratorId] = useState('')
   const [pending, setPending] = useState(false)
@@ -130,7 +134,7 @@ function CuratorSelectionDialog({ open, title, description, confirmLabel, curato
   }
   return <Dialog open={open} title={title} description={description} onClose={onClose} dismissible={!pending}>
     <form className="form" onSubmit={event => void submit(event)}>
-      <label className="field"><span>Новый куратор</span><Select aria-label="Новый куратор" value={curatorId} disabled={pending||!curators.length} onChange={event => setCuratorId(event.target.value)}>{curators.map(curator=><option key={curator.id} value={curator.id}>{curator.login}</option>)}</Select></label>
+      <label className="field"><span>Новый куратор</span><Select aria-label="Новый куратор" value={curatorId} disabled={pending||!curators.length} onChange={event => setCuratorId(event.target.value)}>{curators.map(curator=><option key={curator.id} value={curator.id}>{curatorOption(curator)}</option>)}</Select></label>
       {!curators.length&&<p className="account-hint">Нет другого активного куратора. Сначала создайте аккаунт</p>}
       {error&&<p className="dialog-error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" className="btn secondary" disabled={pending} onClick={onClose}>Отмена</button><button type="submit" className="btn primary" disabled={pending||!curatorId}>{pending?'Сохраняем…':confirmLabel}</button></div>
@@ -271,9 +275,9 @@ function OwnerAccountAdministration({ currentUser, onRefreshUser }: { currentUse
     <CreateCuratorDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={handleCreated}/>
     <TemporaryCredentialDialog credential={credential} onClose={() => dispatchCredential({ type: 'dismiss' })}/>
     <ConfirmDialog open={confirmAction==='reset'} title="Выдать новый временный пароль?" description="Активные сессии куратора завершатся. При следующем входе потребуется сменить пароль" confirmLabel="Выдать пароль" getErrorMessage={accountErrorMessage} onConfirm={resetPassword} onClose={() => setConfirmAction(null)}/>
-    <ConfirmDialog open={confirmAction==='deactivate'} title="Деактивировать куратора?" description={`Аккаунт ${detail?.login??''} потеряет доступ, а активные сессии будут завершены`} confirmLabel="Деактивировать" danger getErrorMessage={accountErrorMessage} onConfirm={deactivate} onClose={() => setConfirmAction(null)}/>
-    <ConfirmDialog open={confirmAction==='transfer'} title="Передать права владельца?" description={`${detail?.login??'Выбранный куратор'} получит полный доступ. Ваш аккаунт останется активным куратором без owner-действий`} confirmLabel="Передать права" getErrorMessage={accountErrorMessage} onConfirm={transferOwnership} onClose={() => setConfirmAction(null)}/>
-    <CuratorSelectionDialog open={offboardOpen} title="Передать группы и отключить" description={`Все группы куратора ${detail?.login??''} перейдут выбранному куратору, затем аккаунт будет деактивирован`} confirmLabel="Передать и отключить" curators={activeSuccessors} onClose={() => setOffboardOpen(false)} onConfirm={offboard}/>
+    <ConfirmDialog open={confirmAction==='deactivate'} title="Деактивировать куратора?" description={`Аккаунт ${detail?userLabel(detail):''} потеряет доступ, а активные сессии будут завершены`} confirmLabel="Деактивировать" danger getErrorMessage={accountErrorMessage} onConfirm={deactivate} onClose={() => setConfirmAction(null)}/>
+    <ConfirmDialog open={confirmAction==='transfer'} title="Передать права владельца?" description={`${detail?userLabel(detail):'Выбранный куратор'} получит полный доступ. Ваш аккаунт останется активным куратором, но без прав владельца`} confirmLabel="Передать права" getErrorMessage={accountErrorMessage} onConfirm={transferOwnership} onClose={() => setConfirmAction(null)}/>
+    <CuratorSelectionDialog open={offboardOpen} title="Передать группы и отключить" description={`Все группы куратора ${detail?userLabel(detail):''} перейдут выбранному куратору, затем аккаунт будет деактивирован`} confirmLabel="Передать и отключить" curators={activeSuccessors} onClose={() => setOffboardOpen(false)} onConfirm={offboard}/>
     <CuratorSelectionDialog open={Boolean(reassignGroup)} title="Передать группу" description={`Выберите нового ответственного за группу «${reassignGroup?.name??''}»`} confirmLabel="Передать группу" curators={activeSuccessors} onClose={() => setReassignGroup(null)} onConfirm={reassign}/>
   </div>
 }

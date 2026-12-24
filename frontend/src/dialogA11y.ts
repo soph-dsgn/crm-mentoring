@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 /** Shared keyboard and focus behaviour for the existing animated dialogs. */
 export function useDialogA11y(active: boolean, onClose: () => void) {
@@ -29,4 +29,26 @@ export function useDialogA11y(active: boolean, onClose: () => void) {
     return()=>{document.removeEventListener('keydown',keydown);previous?.focus()}
   },[active])
   return ref
+}
+
+const TEXT_FIELD = 'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="search"])'
+
+/** Tells whether a text field of the dialog still holds something the user typed and did not save. */
+export function useUnsavedInput(active: boolean, ref: RefObject<HTMLElement | null>) {
+  const initial = useRef(new Map<HTMLInputElement | HTMLTextAreaElement, string>())
+  useEffect(() => {
+    const dialog = ref.current
+    if (!active || !dialog) return
+    const fields = initial.current
+    // A field is remembered when it receives focus, i.e. before the first keystroke.
+    const remember = (target: EventTarget | null) => {
+      if ((target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && target.matches(TEXT_FIELD) && !fields.has(target)) fields.set(target, target.value)
+    }
+    const onFocus = (event: FocusEvent) => remember(event.target)
+    if (dialog.contains(document.activeElement)) remember(document.activeElement)
+    dialog.addEventListener('focusin', onFocus)
+    return () => { dialog.removeEventListener('focusin', onFocus); fields.clear() }
+  }, [active, ref])
+  // Fields that left the form or became read-only were already saved.
+  return () => [...initial.current].some(([field, value]) => field.isConnected && !field.readOnly && field.value !== value)
 }

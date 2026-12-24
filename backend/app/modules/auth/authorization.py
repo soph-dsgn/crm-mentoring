@@ -142,10 +142,11 @@ def transfer_ownership(actor: User, successor: User, database: Session) -> None:
 
 
 def can_read_group(actor: User, group: Group, database: Session) -> bool:
+    """The owner reads every group; a curator reads only the groups they curate."""
     if not actor.is_active:
         return False
     if actor.role is UserRole.ADMIN:
-        return True
+        return actor.is_owner or group.curator_id == actor.id
     if actor.role is not UserRole.STUDENT:
         return False
     return (
@@ -164,11 +165,23 @@ def can_update_group(actor: User, group: Group) -> bool:
 
 
 def can_read_student(actor: User, student: Student) -> bool:
+    """Curators see only their own students; students without a group are visible to every
+    curator so that any of them can take the student into their own group."""
     if not actor.is_active:
         return False
     if actor.role is UserRole.ADMIN:
-        return True
+        if actor.is_owner or student.group_id is None:
+            return True
+        return student.group is not None and student.group.curator_id == actor.id
     return actor.role is UserRole.STUDENT and student.user_id == actor.id
+
+
+def student_read_condition(actor: User):
+    """SQL form of can_read_student for a non-owner curator (Student must be in FROM)."""
+    return or_(
+        Student.group_id.is_(None),
+        Student.group_id.in_(select(Group.id).where(Group.curator_id == actor.id)),
+    )
 
 
 def can_update_student(actor: User, student: Student) -> bool:

@@ -18,8 +18,7 @@ export const STORAGE_KEY = 'crm-mentoring-v1'
 export const PRE_SECTION_BACKUP_KEY = `${STORAGE_KEY}-before-section-strategies-v1`
 export const uid = () => crypto.randomUUID()
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
-export const dateLabel = (date: string) => date ? new Date(`${date}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : 'Без даты'
-export const isOverdue = (date: string) => Boolean(date && date < today())
+export const dateLabel = (date: string) => date ? new Date(`${date}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', ...(date.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' }) }) : 'Без даты'
 export const daysUntil = (date: string) => date ? Math.ceil((new Date(`${date}T00:00:00`).getTime() - new Date(`${today()}T00:00:00`).getTime()) / 86400000) : null
 export const addCalendarMonths = (start: string, months: number) => { const [year,month,day]=start.split('-').map(Number); const whole=Math.trunc(months); const targetMonth=month-1+whole; const y=year+Math.floor(targetMonth/12); const m=((targetMonth%12)+12)%12; const last=new Date(y,m+1,0).getDate(); const result=new Date(y,m,Math.min(day,last)); if(months%1) result.setDate(result.getDate()+Math.round((months%1)*30)); return `${result.getFullYear()}-${String(result.getMonth()+1).padStart(2,'0')}-${String(result.getDate()).padStart(2,'0')}` }
 export const elapsedDays = (date:string) => date ? Math.max(0,-(daysUntil(date)??0)) : null
@@ -57,8 +56,10 @@ export const planProgress = (tasks: StrategyTask[]) => { const agreed=tasks.filt
 export const curriculumProgress = (tasks: StrategyTask[]) => { const done=tasks.filter(t=>taskColumn(t)==='done').length; return {done,total:tasks.length,percent:tasks.length?Math.round(done/tasks.length*100):null} }
 export const progress = (tasks: StrategyTask[]) => curriculumProgress(tasks).percent ?? 0
 export const groupProgress = (data: AppData, group: Group) => { const ids = new Set(data.students.filter(s => s.groupId === group.id).map(s => s.id)); return progress(activeTasks(data.tasks).filter(t => ids.has(t.studentId))) }
-export const nearestTask = (tasks: StrategyTask[]) => tasks.filter(t => taskColumn(t) !== 'done').sort((a,b) => a.studyStatus === b.studyStatus ? a.order-b.order : a.studyStatus === 'in_progress' ? -1 : b.studyStatus === 'in_progress' ? 1 : a.order-b.order)[0]
-export const groupNextTask = (data: AppData, group: Group) => { const ids = new Set(data.students.filter(s => s.groupId === group.id).map(s => s.id)); return nearestTask(activeTasks(data.tasks).filter(t => ids.has(t.studentId))) }
+// Stage «02. Практика» holds repeatable exercises: they should not crowd out the next real task.
+const PRACTICE_SECTION = /^\s*0?2(?!\d)/
+export const nearestTask = (tasks: StrategyTask[], sections: StrategySection[] = []) => { const practice = new Set(sections.filter(s => PRACTICE_SECTION.test(s.title)).map(s => s.id)); const sectionOrder = new Map(sections.map(s => [s.id, s.order])); const place = (t: StrategyTask) => sectionOrder.get(t.sectionId) ?? 999999; const open = tasks.filter(t => taskColumn(t) !== 'done').sort((a,b) => Number(b.studyStatus === 'in_progress')-Number(a.studyStatus === 'in_progress') || place(a)-place(b) || a.order-b.order); return open.find(t => !practice.has(t.sectionId)) ?? open[0] }
+export const groupNextTask = (data: AppData, group: Group) => { const ids = new Set(data.students.filter(s => s.groupId === group.id).map(s => s.id)); return nearestTask(activeTasks(data.tasks).filter(t => ids.has(t.studentId)), data.sections) }
 export const emptyData = (): AppData => ({ version: 3, groups: [], students: [], sections:[], tasks: [], meetings: [], homeworks: [], demo: false })
 export const homeworkDescription = (task: StrategyTask) => {
   const description = task.description.trim()
@@ -68,15 +69,16 @@ export const homeworkDescription = (task: StrategyTask) => {
 // Homework is sent to Telegram as a Markdown table: number, task with its topic in bold, priority.
 const markdownCell = (value: string) => value.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim()
 export const HOMEWORK_PRIORITY = { '': '—', low: 'Минимальный', medium: 'Средний', high: '🔥 Высокий' } as const
-export const homeworkText = (title: string, items: Homework['items'], dueAt: string) => {
+// No deadlines in the text: curators do not pressure students.
+export const homeworkText = (title: string, items: Homework['items']) => {
   const rows = items.map((item, index) => {
     // Links to the curator's private Notion pages are useless to the student and are left out.
     const links = [...(item.materials || []), item.url].filter((value, position, list) => /^https?:\/\//i.test(value || '') && !/^https?:\/\/([a-z0-9-]+\.)?notion\.(so|com|site)\//i.test(value || '') && list.indexOf(value) === position)
     const details = [item.description, ...links].filter(Boolean).join(' ')
-    const task = `**${markdownCell(item.title)}${details ? ':**' : '**'}${details ? ` ${markdownCell(details)}` : ''}${item.dueAt ? ` (срок ${dateLabel(item.dueAt)})` : ''}`
+    const task = `**${markdownCell(item.title)}${details ? ':**' : '**'}${details ? ` ${markdownCell(details)}` : ''}`
     return `| ${index + 1} | ${task} | ${HOMEWORK_PRIORITY[item.priority ?? '']} |`
   })
-  return [title, '', '| № | Задача | Приоритет |', '|---|---|---|', ...rows, ...(dueAt ? ['', `Общий дедлайн: ${dateLabel(dueAt)}`] : [])].join('\n').trim()
+  return [title, '', '| № | Задача | Приоритет |', '|---|---|---|', ...rows].join('\n').trim()
 }
 
 export function applyHomeworkPatch(data: AppData, id: string, patch: Partial<Homework>, now = new Date().toISOString()): AppData {

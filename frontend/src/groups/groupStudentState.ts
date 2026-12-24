@@ -25,6 +25,13 @@ export function canWriteStudent(user: UserIdentity, student: Student, groups: Gr
   return Boolean(group && canWriteGroup(user, group))
 }
 
+/** Names the field that is wrong; the server only says that the dates do not fit. */
+export function groupDatesError(group: Pick<Group, 'startsAt' | 'endsAt' | 'actualEndsAt'>): string {
+  if (group.startsAt && group.endsAt && group.endsAt < group.startsAt) return 'Планируемое окончание раньше даты начала'
+  if (group.startsAt && group.actualEndsAt && group.actualEndsAt < group.startsAt) return 'Фактическое завершение раньше даты начала'
+  return ''
+}
+
 export function groupStudentErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Не удалось выполнить действие'
   switch (error.code) {

@@ -133,3 +133,27 @@ class OwnerRequestActivity(Base):
     @property
     def author_name(self) -> str:
         return self.author.display_name or self.author.login
+
+
+REACTIONS = ("👍", "❤️", "🔥")
+
+
+class OwnerRequestReaction(Base):
+    """One person's emoji on one comment; pressing it again takes it back."""
+
+    __tablename__ = "owner_request_reactions"
+
+    activity_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("owner_request_activity.id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        primary_key=True,
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        primary_key=True,
+    )
+    emoji: Mapped[str] = mapped_column(String(8), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

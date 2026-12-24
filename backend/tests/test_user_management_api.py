@@ -5,14 +5,17 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
 from threading import Barrier
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.errors import ApiError
+from app.api.routes._shared import raise_integrity_conflict
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import build_engine, get_db
@@ -489,6 +492,20 @@ def test_normalized_duplicate_login_returns_conflict(user_management_context) ->
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "login_conflict"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        'duplicate key value violates unique constraint "uq_users_login"',
+        "UNIQUE constraint failed: users.login",
+    ],
+)
+def test_taken_login_is_recognised_on_postgresql_and_sqlite(message: str) -> None:
+    error = IntegrityError("INSERT", {}, Exception(message))
+    with pytest.raises(ApiError) as caught:
+        raise_integrity_conflict(Mock(), error)
+    assert caught.value.code == "login_conflict"
 
 
 def test_curator_cannot_create_or_reset_foreign_student_account(

@@ -33,6 +33,9 @@ def list_groups(
     statement = select(Group)
     if actor.role is UserRole.STUDENT:
         statement = statement.join(Student).where(Student.user_id == actor.id)
+    elif not is_owner(actor):
+        # Curators do not see each other's groups.
+        statement = statement.where(Group.curator_id == actor.id)
     if lifecycle is not None:
         statement = statement.where(Group.status == lifecycle)
     if curator_id is not None and actor.role is UserRole.ADMIN:
@@ -88,6 +91,11 @@ def update_group(
     if group.status is GroupStatus.ARCHIVED:
         raise _conflict("group_archived", "Restore the group before editing it")
     values = payload.model_dump(exclude={"expected_version"}, exclude_unset=True)
+    if group.status is GroupStatus.COMPLETED and values.get("status") in {
+        GroupStatus.BACKLOG,
+        GroupStatus.ACTIVE,
+    }:
+        values["actual_ends_at"] = None
     starts_at = values.get("starts_at", group.starts_at)
     ends_at = values.get("ends_at", group.ends_at)
     actual_ends_at = values.get("actual_ends_at", group.actual_ends_at)

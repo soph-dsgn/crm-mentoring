@@ -69,6 +69,9 @@ class StudentFields(StrictModel):
     personal_notes: LongText = ""
     point_a: LongText = ""
     point_b: LongText = ""
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
     notes: LongText = ""
 
     _positions = field_validator("positions")(_unique_positions)
@@ -103,6 +106,9 @@ class StudentUpdate(StrictModel):
     personal_notes: LongText | None = None
     point_a: LongText | None = None
     point_b: LongText | None = None
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
     notes: LongText | None = None
 
     _positions = field_validator("positions")(_unique_positions)
@@ -138,6 +144,20 @@ class StudentUpdate(StrictModel):
         return self
 
 
+class TeamOffers(BaseModel):
+    total: int
+    last_30_days: int
+
+
+class WeeklySummary(BaseModel):
+    week_start: date
+    week_end: date
+    tasks_done: int
+    homeworks_accepted: int
+    stages_passed: int
+    offers: int
+
+
 class VersionRequest(StrictModel):
     expected_version: int = Field(ge=1)
 
@@ -159,18 +179,26 @@ class StudentSummary(BaseModel):
     version: int
 
 
-class StudentRead(StudentSummary):
+class StudentListItem(StudentSummary):
+    """What curators see on cards, the graduation summary and «Мой день» without a full profile."""
+
+    positions: list[str]
+    desired_position: str
+    portfolio_ready_on: date | None = None
+    first_response_on: date | None = None
+    offer_on: date | None = None
+
+
+class StudentRead(StudentListItem):
     user_id: str | None
     created_by_user_id: str | None = None
     age: int | None
-    positions: list[str]
     documents: list[dict[str, str]]
     photo: str
     avatar_index: int
     stage_known: bool | None
     starts_at: date | None
     level: str
-    desired_position: str
     career_goal: str
     links: dict[str, str]
     background: str
@@ -210,5 +238,5 @@ class StudentSelfRead(StudentSummary):
 
 
 class StudentList(BaseModel):
-    items: list[StudentSummary]
+    items: list[StudentListItem]
     next_cursor: str | None

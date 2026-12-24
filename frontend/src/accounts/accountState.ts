@@ -27,7 +27,7 @@ export function accountErrorMessage(error: unknown): string {
     case 'forbidden': return 'Недостаточно прав для этого действия'
     case 'login_conflict': return 'Этот логин уже используется'
     case 'student_account_exists': return 'Для этого профиля аккаунт уже создан'
-    case 'invalid_login': return 'Проверьте формат логина'
+    case 'invalid_login': return 'Логин: 3–64 символа, латинские буквы, цифры, точка, дефис или подчёркивание. Начинается с буквы или цифры'
     case 'user_inactive': return 'Аккаунт уже деактивирован'
     case 'user_active': return 'Доступ уже открыт. Обновите страницу'
     case 'curator_has_groups': return 'Сначала передайте группы другому куратору'

@@ -167,7 +167,7 @@ def test_strategy_creation_is_unique_and_scoped(strategy_api) -> None:
     assert created.json()["student_id"] == own_student.id
     assert created.json()["source_metadata"]["external_id"] == "abc"
     assert duplicate.status_code == 409
-    assert foreign.status_code == 403
+    assert foreign.status_code == 404
     assert mass_assignment.status_code == 422
     with factory() as database:
         assert len(list(database.scalars(select(Strategy)))) == 1
@@ -329,7 +329,7 @@ def test_task_lifecycle_history_and_mass_assignment(strategy_api) -> None:
 
     invalid_jump = client.post(
         f"/api/v1/strategy-tasks/{task['id']}/study-status",
-        json={"expected_version": 1, "study_status": "done"},
+        json={"expected_version": 1, "study_status": "not_started"},
         headers=headers,
     )
     started = client.post(
@@ -472,7 +472,8 @@ def test_curator_reassignment_blocks_stale_mutation(strategy_api) -> None:
         headers=headers,
     )
 
-    assert response.status_code == 403
+    # The former curator no longer sees the student once the group is reassigned.
+    assert response.status_code == 404
     with factory() as database:
         assert database.get(StrategyTask, task["id"]).title == "Собрать кейс"
 
@@ -775,10 +776,11 @@ def test_read_access_and_mutation_boundaries(strategy_api) -> None:
             update(Group).where(Group.id == group.id).values(status=GroupStatus.ARCHIVED)
         )
 
+    # Another curator neither sees nor changes this student's strategy.
     reader_headers = authenticate(client, reader.login)
     assert (
         client.get(f"/api/v1/strategy-tasks/{task['id']}", headers=reader_headers).status_code
-        == 200
+        == 404
     )
     assert (
         client.patch(
@@ -786,7 +788,7 @@ def test_read_access_and_mutation_boundaries(strategy_api) -> None:
             json={"expected_version": 1, "title": "Чужое изменение"},
             headers=reader_headers,
         ).status_code
-        == 403
+        == 404
     )
 
     student_headers = authenticate(client, student_user.login)

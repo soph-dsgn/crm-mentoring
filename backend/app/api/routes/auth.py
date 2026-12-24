@@ -33,7 +33,7 @@ from app.modules.auth.passwords import (
 from app.modules.auth.schemas import ChangePasswordRequest, CurrentUserResponse, LoginRequest
 from app.modules.users.models import User
 from app.modules.users.schemas import ProfileUpdate
-from app.modules.users.service import rename_user
+from app.modules.users.service import rename_user, update_own_settings
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
@@ -200,7 +200,9 @@ def update_me(
     context: Annotated[AuthContext, Depends(require_csrf_session)],
     _: Annotated[None, Depends(require_same_origin)],
 ) -> User:
-    rename_user(database, context.user, context.user, payload.display_name, payload.photo)
+    if payload.display_name is not None or payload.photo is not None:
+        rename_user(database, context.user, context.user, payload.display_name, payload.photo)
+    update_own_settings(context.user, payload)
     database.commit()
     return context.user
 

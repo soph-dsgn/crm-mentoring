@@ -23,12 +23,14 @@ from app.modules.students.models import Student
 from app.modules.students.schemas import (
     StudentCreate,
     StudentList,
+    StudentListItem,
     StudentRead,
     StudentSelfRead,
-    StudentSummary,
     StudentTransfer,
     StudentUpdate,
+    TeamOffers,
     VersionRequest,
+    WeeklySummary,
 )
 from app.modules.students.service import (
     archive_student,
@@ -36,8 +38,10 @@ from app.modules.students.service import (
     list_students,
     list_unassigned_students,
     restore_student,
+    team_offers,
     transfer_student,
     update_student,
+    weekly_summary,
 )
 from app.modules.users.models import UserRole
 
@@ -65,7 +69,7 @@ def list_students_endpoint(
     )
     database.commit()
     return StudentList(
-        items=[StudentSummary.model_validate(student) for student in students],
+        items=[StudentListItem.model_validate(student) for student in students],
         next_cursor=next_cursor,
     )
 
@@ -108,7 +112,7 @@ def list_unassigned_students_endpoint(database: Database, context: QueryContext)
     students = list_unassigned_students(database, context.user)
     database.commit()
     return StudentList(
-        items=[StudentSummary.model_validate(student) for student in students], next_cursor=None
+        items=[StudentListItem.model_validate(student) for student in students], next_cursor=None
     )
 
 
@@ -145,7 +149,7 @@ def update_student_endpoint(
 def transfer_student_endpoint(
     payload: StudentTransfer,
     request: Request,
-    student: WritableStudent,
+    student: ReadableStudent,
     database: Database,
     context: MutationContext,
     _: SameOrigin,
@@ -193,3 +197,19 @@ def restore_student_endpoint(
     )
     commit(database)
     return result
+
+
+@router.get("/api/v1/team/offers", response_model=TeamOffers)
+def team_offers_endpoint(request: Request, database: Database, context: QueryContext) -> TeamOffers:
+    total, recent = team_offers(database, context.user, request_now(request).date())
+    database.commit()
+    return TeamOffers(total=total, last_30_days=recent)
+
+
+@router.get("/api/v1/me/weekly-summary", response_model=WeeklySummary)
+def weekly_summary_endpoint(
+    request: Request, database: Database, context: QueryContext
+) -> WeeklySummary:
+    summary = weekly_summary(database, context.user, request_now(request).date())
+    database.commit()
+    return WeeklySummary.model_validate(summary)

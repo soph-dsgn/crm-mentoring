@@ -13,7 +13,7 @@ export default function Avatar({ student, size = 'md', className = '' }: { stude
   const style = photo
     ? { backgroundImage: `url(${photo})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : { backgroundImage: 'url(/demo-portraits.png)', backgroundSize: '400% 400%', backgroundPosition: `${index % 4 * 100 / 3}% ${Math.floor(index / 4) * 100 / 3}%` }
-  return <span className={`photo-avatar avatar-${size} ${className}`} style={style} role="img" aria-label={`Фото: ${student.name}`} />
+  return <span className={`photo-avatar avatar-${size} ${className}`} data-stage={student.stageKnown === false ? undefined : student.stage} style={style} role="img" aria-label={`Фото: ${student.name}`} />
 }
 
 export async function imageFromFile(file: File): Promise<string> {

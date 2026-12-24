@@ -30,6 +30,10 @@ export type OwnerRequestInput = {
   group_id: string | null
 }
 
+export const REACTIONS = ['👍', '❤️', '🔥'] as const
+export type Reaction = typeof REACTIONS[number]
+export type ReactionSummary = { emoji: string; count: number; mine: boolean }
+
 export type OwnerRequestActivityRead = {
   id: string
   request_id: string
@@ -40,6 +44,7 @@ export type OwnerRequestActivityRead = {
   from_status: OwnerRequestStatus | null
   to_status: OwnerRequestStatus | null
   created_at: string
+  reactions?: ReactionSummary[]
 }
 
 const BASE = '/api/v1/owner-requests'
@@ -68,6 +73,11 @@ export const ownerRequestsApi = {
   activity(id: string, signal?: AbortSignal) {
     return apiRequest<{ items: OwnerRequestActivityRead[] }>(`${BASE}/${encoded(id)}/activity`, { signal }).then(page => page.items)
   },
+  react(id: string, activityId: string, emoji: Reaction) {
+    return apiRequest<OwnerRequestActivityRead>(`${BASE}/${encoded(id)}/activity/${encoded(activityId)}/reactions`, { method: 'POST', body: { emoji } })
+  },
+  thank(id: string) { return apiRequest<void>(`${BASE}/${encoded(id)}/thanks`, { method: 'POST' }) },
+  myThanks(signal?: AbortSignal) { return apiRequest<{ count: number }>('/api/v1/me/thanks', { signal }) },
   comment(id: string, body: string) {
     return apiRequest<OwnerRequestActivityRead>(`${BASE}/${encoded(id)}/comments`, { method: 'POST', body: { body } })
   },

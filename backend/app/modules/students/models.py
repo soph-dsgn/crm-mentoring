@@ -121,6 +121,10 @@ class Student(Base):
     personal_notes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     point_a: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     point_b: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # Milestones of the job search, set by the curator: portfolio ready, first response, offer.
+    portfolio_ready_on: Mapped[date | None] = mapped_column(Date)
+    first_response_on: Mapped[date | None] = mapped_column(Date)
+    offer_on: Mapped[date | None] = mapped_column(Date)
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     strategy_updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { TrashIcon, XIcon } from '@phosphor-icons/react'
-import { useDialogA11y } from './dialogA11y'
+import { useDialogA11y, useUnsavedInput } from './dialogA11y'
 import { useCalmMotion } from './motion'
 
 type DialogProps = {
@@ -22,13 +22,19 @@ export function Dialog({open,title,description,children,onClose,wide=false,dismi
   const calm=useCalmMotion()
   const titleId=useId()
   const descriptionId=useId()
-  const dialogRef=useDialogA11y(open,dismissible?onClose:()=>{})
-  return inBody(<AnimatePresence initial={false}>{open&&<motion.div className="modal-backdrop" {...calm.backdrop} onMouseDown={event=>{if(dismissible&&event.target===event.currentTarget)onClose()}}>
+  const [asking,setAsking]=useState(false)
+  // Esc, a click outside and the cross are easy to hit by accident: typed text is dropped only after a question.
+  const requestClose=()=>{if(!dismissible)return;if(hasUnsavedInput())setAsking(true);else onClose()}
+  const dialogRef=useDialogA11y(open,requestClose)
+  const hasUnsavedInput=useUnsavedInput(open,dialogRef)
+  return <>{inBody(<AnimatePresence initial={false}>{open&&<motion.div className="modal-backdrop" {...calm.backdrop} onMouseDown={event=>{if(event.target===event.currentTarget)requestClose()}}>
     <motion.div ref={dialogRef} data-dialog-root tabIndex={-1} className={`dialog ${wide?'wide':''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description?descriptionId:undefined} {...calm.modal}>
-      <div className="dialog-head"><div><h2 id={titleId}>{title}</h2>{description&&<p id={descriptionId}>{description}</p>}</div>{dismissible&&<button type="button" className="icon-btn" aria-label="Закрыть" onClick={onClose}><XIcon size={20} weight="regular"/></button>}</div>
+      <div className="dialog-head"><div><h2 id={titleId}>{title}</h2>{description&&<p id={descriptionId}>{description}</p>}</div>{dismissible&&<button type="button" className="icon-btn" aria-label="Закрыть" onClick={requestClose}><XIcon size={20} weight="regular"/></button>}</div>
       {children}
     </motion.div>
-  </motion.div>}</AnimatePresence>)
+  </motion.div>}</AnimatePresence>)}
+    {asking&&<ConfirmDialog open title="Закрыть без сохранения?" description="Введённый текст не сохранится" confirmLabel="Не сохранять" cancelLabel="Продолжить ввод" onConfirm={onClose} onClose={()=>setAsking(false)}/>}
+  </>
 }
 
 type ConfirmProps = {

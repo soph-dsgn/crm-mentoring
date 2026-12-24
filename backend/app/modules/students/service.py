@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import is_owner, student_write_condition
+from app.modules.auth.authorization import can_update_student, is_owner, student_write_condition
 from app.modules.groups.models import Group, GroupStatus
+from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.service import notify
 from app.modules.strategies.models import Strategy, StrategySection
 from app.modules.students.models import Student
 from app.modules.students.schemas import StudentCreate, StudentTransfer, StudentUpdate
-from app.modules.users.audit import AuditAction
+from app.modules.users.audit import AuditAction, AuditEvent
 from app.modules.users.models import User
 from app.modules.users.service import ensure_admin, record_audit
 
@@ -91,6 +93,75 @@ def create_student(
         details={"student_id": student.id},
     )
     return student
+
+
+def team_offers(database: Session, actor: User, today: date) -> tuple[int, int]:
+    """Offers of the whole team as counts only: no names cross the curator boundary."""
+    ensure_admin(actor)
+    total = database.scalar(select(func.count()).where(Student.offer_on.is_not(None))) or 0
+    recent = (
+        database.scalar(select(func.count()).where(Student.offer_on >= today - timedelta(days=30)))
+        or 0
+    )
+    return total, recent
+
+
+def weekly_summary(database: Session, actor: User, today: date) -> dict[str, object]:
+    """The actor's own last calendar week (Monday to Sunday), counted from the audit log."""
+    ensure_admin(actor)
+    week_start = today - timedelta(days=today.weekday() + 7)
+    week_end = week_start + timedelta(days=6)
+    start = datetime.combine(week_start, time.min, tzinfo=UTC)
+    events = database.scalars(
+        select(AuditEvent).where(
+            AuditEvent.actor_user_id == actor.id,
+            AuditEvent.created_at >= start,
+            AuditEvent.created_at < start + timedelta(days=7),
+            AuditEvent.action.in_(
+                [
+                    AuditAction.TASK_STATUS_CHANGED,
+                    AuditAction.HOMEWORK_TRANSITIONED,
+                    AuditAction.STUDENT_UPDATED,
+                ]
+            ),
+        )
+    )
+    tasks: set[object] = set()
+    homeworks: set[object] = set()
+    stages = 0
+    offer_students: set[str] = set()
+    for event in events:
+        details = event.details
+        if event.action == AuditAction.TASK_STATUS_CHANGED and details.get("to") == "done":
+            tasks.add(details.get("task_id"))
+        elif event.action == AuditAction.HOMEWORK_TRANSITIONED and details.get("to") == "accepted":
+            homeworks.add(details.get("homework_id"))
+        elif event.action == AuditAction.STUDENT_UPDATED:
+            fields = details.get("fields") or []
+            if details.get("automatic") and "stage" in fields:
+                stages += 1
+            if "offer_on" in fields:
+                offer_students.add(str(details.get("student_id")))
+    offers = 0
+    if offer_students:
+        offers = (
+            database.scalar(
+                select(func.count()).where(
+                    Student.id.in_(offer_students),
+                    Student.offer_on >= week_start,
+                    Student.offer_on <= week_end,
+                )
+            )
+            or 0
+        )
+    return {
+        "week_start": week_start,
+        "week_end": week_end,
+        "tasks_done": len(tasks),
+        "homeworks_accepted": len(homeworks),
+        "stages_passed": stages,
+        "offers": offers,
+    }
 
 
 def list_unassigned_students(database: Session, actor: User) -> list[Student]:
@@ -175,6 +246,10 @@ def transfer_student(
         raise ApiError(404, "not_found", "Target group not found")
     if not is_owner(actor) and target.curator_id != actor.id:
         raise ApiError(403, "forbidden", "Operation not permitted")
+    # Any curator may take a student without a group into their own group; a placed student
+    # moves only between groups of the same curator (or anywhere, by the owner).
+    if source_id is not None and not can_update_student(actor, student):
+        raise ApiError(403, "forbidden", "Operation not permitted")
     # Lock both groups in the same order as a simultaneous reverse transfer. A student
     # without a group is placed into the target group only.
     for group_id in sorted(item for item in (source_id, target_id) if item is not None):
@@ -205,6 +280,18 @@ def transfer_student(
         target_group_id=target_id,
         details={"student_id": student.id, "source_group_id": source_id},
     )
+    if source_id is None:
+        # The creator loses the right to edit an unassigned student once another curator takes them.
+        notify(
+            database,
+            [student.created_by_user_id],
+            actor=actor,
+            kind=NotificationKind.STUDENT_TAKEN,
+            target_type=NotificationTarget.STUDENT,
+            target_id=student.id,
+            # The group belongs to another curator, so its name stays out of the message.
+            title=student.name,
+        )
     return student
 
 

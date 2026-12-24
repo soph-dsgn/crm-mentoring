@@ -110,7 +110,7 @@
 .task-card-open:hover strong,
 .task-card-open:focus-visible strong {
   text-decoration: underline;
-  text-decoration-color: #a8adb7;
+  text-decoration-color: var(--ui-muted);
   text-underline-offset: 3px;
 }
 

@@ -5,19 +5,22 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import status
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.api.pagination import decode_cursor, encode_cursor
-from app.modules.auth.authorization import is_owner
+from app.modules.auth.authorization import can_read_group, can_read_student, is_owner
 from app.modules.auth.dependencies import utc_now
 from app.modules.groups.models import Group
+from app.modules.notifications.models import Notification, NotificationKind, NotificationTarget
+from app.modules.notifications.service import notify, owner_ids
 from app.modules.owner_requests.models import (
     CLOSED_STATUSES,
     OwnerRequest,
     OwnerRequestActivity,
     OwnerRequestActivityKind,
+    OwnerRequestReaction,
     OwnerRequestStatus,
 )
 from app.modules.owner_requests.schemas import (
@@ -104,16 +107,24 @@ def list_requests(
 
 
 def _links(
-    database: Session, student_id: str | None, group_id: str | None, *, fill_group: bool
+    database: Session,
+    actor: User,
+    student_id: str | None,
+    group_id: str | None,
+    *,
+    fill_group: bool,
 ) -> tuple[str | None, str | None]:
+    # A curator may link only students and groups they can see; others look missing.
     if student_id is not None:
         student = database.get(Student, student_id)
-        if student is None:
+        if student is None or not can_read_student(actor, student):
             raise _invalid("invalid_student", "Student not found")
         if group_id is None and fill_group:
             group_id = student.group_id
-    if group_id is not None and database.get(Group, group_id) is None:
-        raise _invalid("invalid_group", "Group not found")
+    if group_id is not None:
+        group = database.get(Group, group_id)
+        if group is None or not can_read_group(actor, group, database):
+            raise _invalid("invalid_group", "Group not found")
     return student_id, group_id
 
 
@@ -146,7 +157,7 @@ def create_request(database: Session, actor: User, payload: OwnerRequestCreate) 
     ensure_admin(actor)
     values = payload.model_dump()
     values["student_id"], values["group_id"] = _links(
-        database, payload.student_id, payload.group_id, fill_group=True
+        database, actor, payload.student_id, payload.group_id, fill_group=True
     )
     item = OwnerRequest(author_user_id=actor.id, **values)
     database.add(item)
@@ -158,7 +169,30 @@ def create_request(database: Session, actor: User, payload: OwnerRequestCreate) 
         target_group_id=item.group_id,
         details={"request_id": item.id},
     )
+    _notify(database, actor, item, NotificationKind.OWNER_REQUEST_CREATED)
     return item
+
+
+def _notify(
+    database: Session,
+    actor: User,
+    item: OwnerRequest,
+    kind: NotificationKind,
+    details: dict[str, object] | None = None,
+) -> None:
+    # The author hears from the owner; the owner hears from the author.
+    recipients = owner_ids(database) if actor.id == item.author_user_id else [item.author_user_id]
+    notify(
+        database,
+        recipients,
+        actor=actor,
+        kind=kind,
+        target_type=NotificationTarget.OWNER_REQUEST,
+        target_id=item.id,
+        title=item.title,
+        student_id=item.student_id,
+        details=details,
+    )
 
 
 def update_request(
@@ -170,6 +204,7 @@ def update_request(
     if "student_id" in values or "group_id" in values:
         values["student_id"], values["group_id"] = _links(
             database,
+            actor,
             values.get("student_id", item.student_id),
             values.get("group_id", item.group_id),
             fill_group=False,
@@ -249,6 +284,17 @@ def transition_request(
         target_group_id=item.group_id,
         details={"request_id": item.id, "from": previous.value, "to": payload.status.value},
     )
+    _notify(
+        database,
+        actor,
+        item,
+        NotificationKind.OWNER_REQUEST_STATUS,
+        {
+            "from": previous.value,
+            "to": payload.status.value,
+            **({"comment": comment[:200]} if comment else {}),
+        },
+    )
     return item
 
 
@@ -273,4 +319,98 @@ def add_comment(
         target_group_id=item.group_id,
         details={"request_id": item.id, "activity_id": entry.id},
     )
+    _notify(
+        database, actor, item, NotificationKind.OWNER_REQUEST_COMMENT, {"body": payload.body[:200]}
+    )
     return entry
+
+
+def reaction_summaries(
+    database: Session, actor: User, activity_ids: list[str]
+) -> dict[str, list[dict[str, object]]]:
+    """Per comment: each emoji with how many pressed it and whether the actor did."""
+    result: dict[str, dict[str, dict[str, object]]] = {}
+    if not activity_ids:
+        return {}
+    rows = database.execute(
+        select(
+            OwnerRequestReaction.activity_id,
+            OwnerRequestReaction.emoji,
+            OwnerRequestReaction.user_id,
+        )
+        .where(OwnerRequestReaction.activity_id.in_(activity_ids))
+        .order_by(OwnerRequestReaction.created_at)
+    )
+    for activity_id, emoji, user_id in rows:
+        entry = result.setdefault(activity_id, {}).setdefault(
+            emoji, {"emoji": emoji, "count": 0, "mine": False}
+        )
+        entry["count"] = int(entry["count"]) + 1  # type: ignore[call-overload]
+        entry["mine"] = bool(entry["mine"]) or user_id == actor.id
+    return {key: list(value.values()) for key, value in result.items()}
+
+
+def toggle_reaction(
+    database: Session, actor: User, item: OwnerRequest, activity_id: str, emoji: str
+) -> OwnerRequestActivity:
+    entry = database.get(OwnerRequestActivity, activity_id)
+    if (
+        entry is None
+        or entry.request_id != item.id
+        or entry.kind != OwnerRequestActivityKind.COMMENT
+    ):
+        raise _not_found()
+    removed = database.execute(
+        delete(OwnerRequestReaction).where(
+            OwnerRequestReaction.activity_id == entry.id,
+            OwnerRequestReaction.user_id == actor.id,
+            OwnerRequestReaction.emoji == emoji,
+        )
+    )
+    if not removed.rowcount:
+        database.add(
+            OwnerRequestReaction(
+                activity_id=entry.id, user_id=actor.id, emoji=emoji, created_at=utc_now()
+            )
+        )
+    database.flush()
+    return entry
+
+
+def thank_author(database: Session, actor: User, item: OwnerRequest) -> None:
+    """The owner says «Спасибо» to the curator who filed the request; once per request."""
+    if not is_owner(actor):
+        raise ApiError(status.HTTP_403_FORBIDDEN, "forbidden", "Only the owner can say thanks")
+    if item.author_user_id == actor.id:
+        raise _invalid("own_request", "Cannot thank yourself")
+    already = database.scalar(
+        select(Notification.id).where(
+            Notification.kind == NotificationKind.THANKS.value,
+            Notification.target_id == item.id,
+            Notification.recipient_user_id == item.author_user_id,
+        )
+    )
+    if already is None:
+        notify(
+            database,
+            [item.author_user_id],
+            actor=actor,
+            kind=NotificationKind.THANKS,
+            target_type=NotificationTarget.OWNER_REQUEST,
+            target_id=item.id,
+            title=item.title,
+            student_id=item.student_id,
+        )
+
+
+def thanks_count(database: Session, actor: User) -> int:
+    ensure_admin(actor)
+    return (
+        database.scalar(
+            select(func.count()).where(
+                Notification.recipient_user_id == actor.id,
+                Notification.kind == NotificationKind.THANKS.value,
+            )
+        )
+        or 0
+    )

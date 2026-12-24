@@ -83,6 +83,16 @@ class OwnerRequestList(BaseModel):
     next_cursor: str | None
 
 
+class ReactionSummary(BaseModel):
+    emoji: str
+    count: int
+    mine: bool
+
+
+class ReactionToggle(StrictModel):
+    emoji: Literal["👍", "❤️", "🔥"]
+
+
 class OwnerRequestActivityRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,7 +105,12 @@ class OwnerRequestActivityRead(BaseModel):
     from_status: str | None
     to_status: str | None
     created_at: datetime
+    reactions: list[ReactionSummary] = []
 
 
 class OwnerRequestActivityList(BaseModel):
     items: list[OwnerRequestActivityRead]
+
+
+class ThanksCount(BaseModel):
+    count: int

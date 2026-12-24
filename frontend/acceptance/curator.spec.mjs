@@ -9,7 +9,7 @@ const tab = (page, name) => page.getByRole('tab', { name: new RegExp(`^${name}( 
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 // Menu items may carry a «требуют внимания: N» badge in their accessible name.
 const navButton = (page, name) => page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: new RegExp(`^${name}`) })
-const searchName = 'Поиск группы или ученика'
+const searchName = 'Поиск и команды'
 const accountMenu = page => page.getByRole('button', { name: /^Аккаунт:/ })
 const menuItem = (page, name) => page.getByRole('menuitem', { name, exact: true })
 async function openMenu(page, item) {
@@ -61,6 +61,9 @@ async function createCurator(owner, name) {
   const credentials = owner.getByRole('dialog', { name: 'Временные данные для входа' })
   await expect(credentials).toBeVisible()
   const password = await credentials.locator('code').nth(1).textContent()
+  // The one-time password must survive an accidental Esc or click outside.
+  await owner.keyboard.press('Escape')
+  await expect(credentials).toBeVisible()
   await button(credentials, 'Данные сохранены').click()
   return password
 }
@@ -94,8 +97,8 @@ async function createGroup(page, name, checkInvalidDate = false) {
 
 async function findProfile(page, name) {
   await button(page, searchName).click()
-  await page.getByRole('textbox', { name: searchName }).fill(name)
-  await page.locator('.toolbar-search-results').getByRole('button', { name }).click()
+  await page.getByRole('combobox', { name: searchName }).fill(name)
+  await page.locator('.toolbar-search-results').getByRole('option', { name }).first().click()
   await expect(heading(page, name)).toBeVisible()
 }
 
@@ -138,9 +141,9 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await owner.goto('https://localhost:8443')
     await login(owner, 'acceptance.owner', temporary)
     await changeTemporaryPassword(owner, password)
-    await expect(heading(owner, 'Обзор')).toBeVisible()
+    await expect(heading(owner, 'Мой день')).toBeVisible()
     await button(owner, searchName).click()
-    await owner.getByRole('textbox', { name: searchName }).fill('Локальная запись')
+    await owner.getByRole('combobox', { name: searchName }).fill('Локальная запись')
     await expect(owner.getByText('Ничего не найдено', { exact: true })).toBeVisible()
     await button(owner, searchName).click()
     const cookies = await ownerContext.cookies()
@@ -177,11 +180,14 @@ test('HTTPS release supports curator learning and independent sessions', async (
         title: `Задача ${order + 1}`, studyStatus: 'not_started', order,
       })))
     }
+    // The workspace arrives in bulk pages; per-strategy and per-task reads stay the exception.
     const approvalReads = new Set()
     let individualApprovalReads = 0
+    let workspaceReads = 0
     owner.on('request', request => {
       if (request.method() !== 'GET') return
       const path = new URL(request.url()).pathname
+      if (path === '/api/v1/workspace/students') workspaceReads++
       if (/^\/api\/v1\/strategies\/[^/]+\/approvals$/.test(path)) approvalReads.add(path)
       if (/^\/api\/v1\/strategy-tasks\/[^/]+\/approval$/.test(path)) individualApprovalReads++
     })
@@ -208,7 +214,9 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(heading(owner, 'Импортированное ДЗ')).toBeVisible()
     await owner.getByText(/^Содержание ДЗ/).click()
     await expect(owner.getByText('Исторический снимок', { exact: true })).toBeVisible()
-    await expect.poll(() => approvalReads.size, { timeout: 30_000 }).toBeGreaterThanOrEqual(20)
+    await expect.poll(() => workspaceReads, { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
+    // 20 imported profiles used to cost a read per strategy; only students the bulk read missed may need one.
+    expect(approvalReads.size).toBeLessThanOrEqual(2)
     expect(individualApprovalReads).toBe(0)
 
     const curator = await curatorContext.newPage()
@@ -221,7 +229,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     ]) {
       await login(page, loginName, initial)
       await changeTemporaryPassword(page, final)
-      await expect(heading(page, 'Обзор')).toBeVisible()
+      await expect(heading(page, 'Мой день')).toBeVisible()
     }
 
     const sourceId = await createGroup(curator, 'Приёмочная группа 1', true)
@@ -230,14 +238,28 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await second.getByLabel('Имя и фамилия').fill('Вторая тестовая ученица')
     await button(second, 'Создать и заполнить стратегию').click()
     await expect(heading(second, 'Вторая тестовая ученица')).toBeVisible()
+    // Curators are isolated: another curator's group does not exist for them, in the API and on screen.
     const foreignGroup = await second.request.get(`https://localhost:8443/api/v1/groups/${sourceId}`)
-    const group = await foreignGroup.json()
+    expect(foreignGroup.status()).toBe(404)
     const csrf = (await secondContext.cookies()).find(cookie => cookie.name === 'kuratorskaya_csrf').value
     const foreignEdit = await second.request.patch(`https://localhost:8443/api/v1/groups/${sourceId}`, {
       headers: { Origin: 'https://localhost:8443', 'X-CSRF-Token': csrf },
-      data: { expected_version: group.version, name: 'Запрещённое изменение' },
+      data: { expected_version: 1, name: 'Запрещённое изменение' },
     })
-    expect(foreignEdit.status()).toBe(403)
+    expect(foreignEdit.status()).toBe(404)
+    const secondGroups = (await (await second.request.get('https://localhost:8443/api/v1/groups')).json()).items.map(item => item.name)
+    // Only the second curator's own groups: the one just created and the imported archive assigned at migration.
+    expect(secondGroups.sort()).toEqual(['Импортированный архив', 'Приёмочная группа 2'])
+    await button(second, 'Группы').click()
+    await expect(second.getByText('Приёмочная группа 1', { exact: true })).toHaveCount(0)
+    await button(owner, 'Группы').click()
+    // New groups start in the backlog; the owner sees them there, one section per curator.
+    await owner.locator('.lifecycle-tabs').getByRole('button', { name: /^Бэклог/ }).click()
+    for (const curatorName of ['acceptance.first', 'acceptance.second']) {
+      await expect(owner.getByRole('region', { name: `Куратор: ${curatorName}` })).toBeVisible()
+    }
+    await expect(owner.getByRole('region', { name: 'Куратор: acceptance.first' }).getByText('Приёмочная группа 1', { exact: true })).toBeVisible()
+    await expect(owner.getByRole('region', { name: 'Куратор: acceptance.second' }).getByText('Приёмочная группа 2', { exact: true })).toBeVisible()
     expect((await second.request.patch(`https://localhost:8443/api/v1/groups/${targetId}`, {
       headers: { Origin: 'https://localhost:8443' },
       data: { expected_version: 1, name: 'Без CSRF' },
@@ -262,6 +284,17 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await quickAdd.fill('- Заполнить анкету\n2) Собрать референсы')
     await button(curator, 'Добавить 2').click()
     for (const title of ['Заполнить анкету', 'Собрать референсы']) await expect(curator.getByText(title, { exact: true })).toBeVisible()
+    // Smooth stage progression: a new student is at «01. Введение» and moves on by itself once every intro task is done.
+    await expect(curator.locator('.study-plan-identity')).toContainText('01. Введение')
+    for (const title of ['Знакомство с программой', 'Заполнить анкету', 'Собрать референсы']) {
+      for (const status of ['В процессе', 'Выполнено']) {
+        const changed = curator.waitForResponse(response => response.url().endsWith('/study-status') && response.request().method() === 'POST')
+        await curator.getByRole('combobox', { name: `Статус задачи: ${title}` }).click()
+        await curator.getByRole('option', { name: status, exact: true }).click()
+        expect((await changed).status()).toBe(200)
+      }
+    }
+    await expect(curator.locator('.study-plan-identity')).toContainText('02. Практика')
     await expect(curator.getByRole('group', { name: 'Как заполнить стратегию' })).toHaveCount(0)
     for (const section of ['Первый раздел', 'Второй раздел']) {
       await curator.getByRole('textbox', { name: 'Название нового раздела' }).fill(section)
@@ -287,6 +320,26 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await button(curator.getByRole('dialog', { name: 'Удалить раздел?' }), 'Удалить раздел').click()
     await expect(first).toHaveCount(0)
 
+    // Strategy templates: save this outline and start another student from it.
+    await button(curator, 'Сохранить как шаблон').click()
+    const saveTemplate = curator.getByRole('dialog', { name: 'Сохранить как шаблон' })
+    await saveTemplate.getByLabel('Название шаблона').fill('Приёмочный шаблон')
+    await button(saveTemplate, 'Сохранить шаблон').click()
+    await expect(curator.getByRole('status', { name: 'Уведомления о действиях' }).getByText('Шаблон сохранён', { exact: true })).toBeVisible()
+    await curator.locator('.profile-breadcrumb').getByRole('button', { name: 'Приёмочная группа 1' }).click()
+    await button(curator, 'Добавить ученика').click()
+    await curator.getByLabel('Имя и фамилия').fill('Шаблонная Ученица')
+    await curator.getByRole('radio', { name: /Из шаблона/ }).check()
+    await button(curator, 'Создать и выбрать шаблон').click()
+    const templateDialog = curator.getByRole('dialog', { name: 'Стратегия из шаблона' })
+    await expect(templateDialog.getByRole('radio', { name: /Приёмочный шаблон/ })).toBeChecked()
+    await button(templateDialog, 'Заполнить стратегию').click()
+    await expect(templateDialog).toHaveCount(0)
+    await expect(heading(curator, 'Шаблонная Ученица')).toBeVisible()
+    await expect(curator.getByRole('combobox', { name: 'Статус задачи: Знакомство с программой' })).toContainText('Не начато')
+    await expect(curator.getByText('Синтетическая задача', { exact: true })).toBeVisible()
+    await findProfile(curator, learner)
+
     await tab(curator, 'Встречи').click()
     await button(curator, 'Добавить встречу').click()
     await curator.getByLabel('Тема встречи').fill('Приёмочная встреча')
@@ -300,11 +353,32 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await button(curator, 'Переместить встречу в архив: Приёмочная встреча').click()
     await button(curator.getByRole('dialog', { name: 'Переместить встречу в архив?' }), 'Переместить в архив').click()
     await expect(heading(curator, 'Приёмочная встреча')).toHaveCount(0)
+    // The toast offers to undo the archive with the inverse operation.
+    const toasts = curator.getByRole('status', { name: 'Уведомления о действиях' })
+    await expect(toasts.getByText('Встреча в архиве', { exact: true })).toBeVisible()
+    await button(toasts, 'Отменить').click()
+    await expect(heading(curator, 'Приёмочная встреча')).toBeVisible()
+    await expect(toasts.getByText('Отменено', { exact: true })).toBeVisible()
+    await button(curator, 'Переместить встречу в архив: Приёмочная встреча').click()
+    await button(curator.getByRole('dialog', { name: 'Переместить встречу в архив?' }), 'Переместить в архив').click()
+    await expect(heading(curator, 'Приёмочная встреча')).toHaveCount(0)
     await button(curator, 'Показать архив').click()
     await button(curator, 'Восстановить').click()
     await expect(heading(curator, 'Приёмочная встреча')).toBeVisible()
 
     await tab(curator, 'Стратегия').click()
+    // Hotkeys: N starts a task in the open strategy; Ctrl+K finds a task and Enter opens it.
+    await curator.keyboard.press('n')
+    const newTaskDialog = curator.getByRole('dialog', { name: 'Новая задача' })
+    await expect(newTaskDialog).toBeVisible()
+    await curator.keyboard.press('Escape')
+    await expect(newTaskDialog).toHaveCount(0)
+    await curator.keyboard.press('Control+k')
+    await curator.getByRole('combobox', { name: searchName }).fill('Знакомство с прог')
+    await curator.keyboard.press('Enter')
+    const foundTask = curator.getByRole('dialog', { name: 'Знакомство с программой' })
+    await expect(foundTask).toBeVisible()
+    await foundTask.getByLabel('Закрыть').click()
     await button(curator, 'Открыть задачу: Синтетическая задача').click()
     await button(curator, 'Передать Ане').click()
     const taskDialog = curator.getByRole('dialog', { name: 'Синтетическая задача' })
@@ -317,7 +391,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
 
     const transition = page => page.waitForResponse(response =>
       response.url().endsWith('/approval/transition') && response.request().method() === 'POST')
-    await button(owner, 'Обзор').click()
+    await button(owner, 'Мой день').click()
     await navButton(owner, 'Задачи Ани').click()
     await button(owner, 'Вернуть на доработку').click()
     await owner.getByLabel('Что нужно поправить').fill('Добавь пример')
@@ -333,7 +407,7 @@ test('HTTPS release supports curator learning and independent sessions', async (
     expect((await response).status()).toBe(200)
     await expect(button(curator, 'Согласовать')).toHaveCount(0)
 
-    await button(owner, 'Обзор').click()
+    await button(owner, 'Мой день').click()
     await navButton(owner, 'Задачи Ани').click()
     response = transition(owner)
     await button(owner, 'Согласовать').click()
@@ -344,11 +418,24 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await curator.getByRole('checkbox', { name: 'Выбрать для ДЗ: Синтетическая задача' }).check()
     await curator.getByRole('button', { name: /^Сформировать ДЗ/ }).click()
     await curator.getByRole('dialog', { name: 'Домашнее задание' }).locator('.dialog-actions').getByRole('button', { name: 'Закрыть' }).click()
+    // The same tasks reopen the existing draft instead of creating a twin.
+    await curator.getByRole('button', { name: /^Сформировать ДЗ/ }).click()
+    await curator.getByRole('dialog', { name: 'Домашнее задание' }).locator('.dialog-actions').getByRole('button', { name: 'Закрыть' }).click()
     await tab(curator, 'Домашние задания').click()
+    await expect(heading(curator, /^Домашнее задание · /)).toHaveCount(1)
+    // Edits typed into the draft are issued with it, without a separate «Сохранить черновик».
+    await curator.getByLabel('Название', { exact: true }).fill('Приёмочное ДЗ с правкой')
+    await curator.getByLabel('Ссылка к заданию').fill('example.com/task')
+    await expect(curator.getByText('Ссылка должна начинаться с https://')).toBeVisible()
+    await expect(button(curator, 'Выдать ДЗ')).toBeDisabled()
+    await curator.getByLabel('Ссылка к заданию').fill('')
     await button(curator, 'Выдать ДЗ').click()
+    await expect(heading(curator, 'Приёмочное ДЗ с правкой')).toBeVisible()
     await button(curator, 'Отметить в работе').click()
     await curator.getByLabel('Комментарий к отправке').fill('Синтетическая работа')
     await button(curator, 'Зафиксировать сдачу').click()
+    await expect(button(curator, 'Вернуть на доработку')).toBeDisabled()
+    await curator.getByLabel('Комментарий куратора').fill('Добавьте детали')
     await button(curator, 'Вернуть на доработку').click()
     await curator.getByLabel('Комментарий к отправке').fill('Синтетическая доработка')
     await button(curator, 'Зафиксировать сдачу').click()
@@ -432,13 +519,92 @@ test('HTTPS release supports curator learning and independent sessions', async (
     const uploaded = second.waitForResponse(response => /\/api\/v1\/students\/[^/]+\/files\?/.test(response.url()) && response.request().method() === 'POST')
     await filesPanel.getByLabel('Выбрать файлы').setInputFiles({ name: 'Резюме ученика.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nsynthetic resume') })
     const resume = await (await uploaded).json()
-    await expect(filesPanel.getByRole('link', { name: 'Резюме ученика.pdf', exact: true })).toBeVisible()
     await expect(filesPanel).toContainText('Резюме · UX')
-    await filesPanel.getByLabel('Выбрать файлы').setInputFiles({ name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') })
-    await expect(filesPanel.getByRole('alert')).toContainText('Подходят PDF')
+    // The name opens the built-in viewer; a damaged PDF explains itself and still offers the download.
+    await filesPanel.getByRole('button', { name: 'Резюме ученика.pdf', exact: true }).click()
+    const viewer = second.getByRole('dialog', { name: 'Просмотр файла Резюме ученика.pdf' })
+    await expect(viewer.getByText('Не удалось открыть файл', { exact: true })).toBeVisible()
+    await expect(viewer.getByRole('link', { name: 'Скачать', exact: true }).first()).toBeVisible()
+    await second.keyboard.press('Escape')
+    await expect(viewer).toBeHidden()
+    // One unsupported file names itself and does not stop the rest of the batch.
+    await filesPanel.getByLabel('Выбрать файлы').setInputFiles([
+      { name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') },
+      { name: 'после ошибки.txt', mimeType: 'text/plain', buffer: Buffer.from('synthetic note') },
+    ])
+    await expect(filesPanel.getByRole('alert')).toContainText('«virus.exe»: Подходят PDF')
+    await expect(filesPanel.getByRole('button', { name: 'после ошибки.txt', exact: true })).toBeVisible()
     const ownerDownload = await owner.request.get(`https://localhost:8443/api/v1/student-files/${resume.id}/content`)
     expect(ownerDownload.status()).toBe(200)
     expect((await ownerDownload.body()).toString()).toBe('%PDF-1.7\nsynthetic resume')
+
+    // An unsaved note survives leaving the profile; the address survives F5 and «Назад».
+    await tab(second, 'Заметки').click()
+    const notes = second.locator('.notes-editor')
+    await notes.fill('Черновик заметки')
+    await navButton(second, 'Мой день').click()
+    await findProfile(second, 'Ученик из Notion')
+    await tab(second, 'Заметки').click()
+    await expect(notes).toHaveValue('Черновик заметки')
+    await button(second, 'Сохранить заметки').click()
+    await expect(button(second, 'Сохранить заметки')).toBeDisabled()
+    await expect(second).toHaveURL(/#\/students\/[^/]+\/notes$/)
+    await second.reload()
+    await expect(notes).toHaveValue('Черновик заметки')
+    await navButton(second, 'Группы').click()
+    await second.goBack()
+    await expect(notes).toHaveValue('Черновик заметки')
+
+    // A filled form asks before it is dropped.
+    await navButton(second, 'Группы').click()
+    await tab(second, 'Группы').click()
+    await button(second, 'Новая группа').click()
+    await second.getByLabel('Название группы').fill('Группа выпуска')
+    await second.keyboard.press('Escape')
+    await button(second.getByRole('dialog', { name: 'Закрыть без сохранения?' }), 'Продолжить ввод').click()
+    await expect(second.getByLabel('Название группы')).toHaveValue('Группа выпуска')
+    await second.getByRole('combobox', { name: 'Статус' }).click()
+    await second.getByRole('option', { name: 'Активная' }).click()
+    await button(second, 'Сохранить группу').click()
+    await expect(heading(second, 'Группа выпуска')).toBeVisible()
+    const graduationUrl = second.url()
+    await button(second, 'Добавить ученика').click()
+    await second.getByLabel('Имя и фамилия').fill('Выпускница Приёмки')
+    await button(second.getByRole('dialog', { name: 'Новый ученик' }), 'Создать и заполнить стратегию').click()
+    await expect(button(second.getByRole('group', { name: 'Как заполнить стратегию' }), 'Из шаблона')).toBeVisible()
+    await second.getByPlaceholder(/^Новая задача/).first().fill('Задача для фокуса')
+    await second.keyboard.press('Enter')
+    await expect(second.locator('.study-section').first().getByText('Задача для фокуса', { exact: true })).toBeVisible()
+    await tab(second, 'Обзор').click()
+    await button(second, 'Отметить веху: Оффер получен').click()
+    await expect(button(second, 'Убрать веху: Оффер получен')).toBeVisible()
+
+    // Lists carry milestones, so the summary is right without opening a profile first.
+    await second.goto(graduationUrl)
+    await second.reload()
+    await button(second, 'Отметить завершённой').click()
+    await button(second.getByRole('dialog', { name: 'Завершить группу?' }), 'Завершить группу').click()
+    const graduation = second.getByRole('dialog', { name: 'Выпуск группы «Группа выпуска»' })
+    await expect(graduation).toContainText('Офферы: 1')
+    await button(graduation.locator('.dialog-actions'), 'Закрыть').click()
+    await expect(second.locator('.group-detail-heading')).toContainText('завершена')
+    await button(second, 'Редактировать группу').click()
+    await second.getByRole('combobox', { name: 'Статус' }).click()
+    await second.getByRole('option', { name: 'Активная' }).click()
+    await button(second, 'Сохранить группу').click()
+    await expect(second.locator('.group-detail-heading')).toContainText('Активная')
+    await expect(second.locator('.group-detail-heading')).not.toContainText('завершена')
+
+    // «Фокус дня» finds a task by the student's name.
+    await navButton(second, 'Мой день').click()
+    await button(second, 'Выбрать').click()
+    await second.getByLabel('Поиск задачи для фокуса дня').fill('нет такой задачи')
+    await expect(second.locator('.focus-picker')).toContainText('Ничего не найдено')
+    await second.getByLabel('Поиск задачи для фокуса дня').fill('выпускница')
+    await expect(second.locator('.focus-picker li')).toHaveText(/Задача для фокуса/)
+    await button(second.locator('.focus-picker'), 'Отмена').click()
+    await findProfile(second, 'Ученик из Notion')
+    await tab(second, 'Обзор').click()
 
     // Free tasks for Anya: only the owner moves statuses; decline needs a reason; the author can cancel.
     const createRequest = async (page, title, description) => {
@@ -473,11 +639,10 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await expect(card.getByText('Новая → Отклонена')).toBeVisible()
     await button(card, 'Закрыть').click()
 
+    // The curator learns about the decision from the bell and lands right on the request.
     await second.reload()
-    await navButton(second, 'Задачи Ани').click()
-    await tab(second, 'Задачи').click()
-    await tab(second, 'Закрытые').click()
-    await second.getByRole('button', { name: /Перевести ученика в другую группу/ }).click()
+    await second.getByRole('button', { name: /^Уведомления, непрочитанных: \d+/ }).click()
+    await second.getByRole('dialog', { name: 'Уведомления' }).getByRole('button', { name: /«Перевести ученика в другую группу»: отклонена/ }).click()
     card = second.getByRole('dialog', { name: 'Перевести ученика в другую группу' })
     await expect(card.getByText('Вечерний поток заполнен')).toBeVisible()
     await expect(button(card, 'Взять в работу')).toHaveCount(0)
@@ -493,8 +658,10 @@ test('HTTPS release supports curator learning and independent sessions', async (
     expect((await firstSession.json()).items).toEqual([])
 
     await owner.reload()
-    await navButton(owner, 'Задачи Ани').click()
-    await owner.getByRole('button', { name: /Созвон с учеником/ }).click()
+    await owner.getByRole('button', { name: /^Уведомления, непрочитанных: \d+/ }).click()
+    const ownerInbox = owner.getByRole('dialog', { name: 'Уведомления' })
+    await expect(ownerInbox.getByRole('button', { name: /комментарий к «Перевести ученика в другую группу»/ })).toBeVisible()
+    await ownerInbox.getByRole('button', { name: /новая задача — «Созвон с учеником»/ }).click()
     card = owner.getByRole('dialog', { name: 'Созвон с учеником' })
     await button(card, 'Взять в работу').click()
     await expect(card.getByText('Новая → В работе')).toBeVisible()
@@ -584,11 +751,10 @@ test('HTTPS release supports curator learning and independent sessions', async (
     await owner.getByLabel('Новый пароль', { exact: true }).fill(replacement)
     await owner.getByLabel('Повторите новый пароль', { exact: true }).fill(replacement)
     await button(owner, 'Сохранить новый пароль').click()
-    await expect(owner.getByText('Пароль изменён', { exact: true })).toBeVisible()
-    await button(owner, 'Понятно').click()
+    await expect(owner.getByRole('status', { name: 'Уведомления о действиях' }).getByText('Пароль изменён', { exact: true })).toBeVisible()
     await openMenu(owner, 'Выйти')
     await login(owner, 'acceptance.owner', replacement)
-    await expect(heading(owner, 'Обзор')).toBeVisible()
+    await expect(heading(owner, 'Мой день')).toBeVisible()
 
     await openMenu(owner, 'Аккаунты кураторов')
     await owner.getByRole('button', { name: /acceptance.second Куратор/ }).click()

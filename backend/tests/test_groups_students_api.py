@@ -165,7 +165,7 @@ def test_group_creation_rejects_student_csrf_and_mass_assignment(business_api) -
         assert database.scalar(select(Group)) is None
 
 
-def test_admin_reads_all_groups_but_updates_only_assigned_group(business_api) -> None:
+def test_curator_sees_and_updates_only_own_groups(business_api) -> None:
     client, factory = business_api
     first = add_user(client, factory, "first")
     second = add_user(client, factory, "second")
@@ -186,9 +186,10 @@ def test_admin_reads_all_groups_but_updates_only_assigned_group(business_api) ->
     )
 
     assert listing.status_code == 200
-    assert {item["id"] for item in listing.json()["items"]} == {own.id, foreign.id}
+    # Curators do not see each other's groups; a foreign group looks missing.
+    assert {item["id"] for item in listing.json()["items"]} == {own.id}
     assert own_patch.status_code == 200
-    assert foreign_patch.status_code == 403
+    assert foreign_patch.status_code == 404
 
 
 def test_student_sees_only_own_group_and_profile(business_api) -> None:
@@ -347,6 +348,7 @@ def test_openapi_contains_groups_and_students_operations(business_api) -> None:
         ("post", "/api/v1/students/{student_id}/strategy"),
         ("post", "/api/v1/students/{student_id}/strategy-import/preview"),
         ("post", "/api/v1/students/{student_id}/strategy-import"),
+        ("post", "/api/v1/students/{student_id}/strategy-template"),
         ("post", "/api/v1/students"),
         ("get", "/api/v1/students/unassigned"),
         ("get", "/api/v1/students/{student_id}/meetings"),
@@ -448,8 +450,9 @@ def test_group_list_filters_paginates_and_rejects_invalid_cursor(business_api) -
     client, factory = business_api
     first = add_user(client, factory, "first")
     second = add_user(client, factory, "second")
+    add_group(factory, second, "Чужая группа")
     for index in range(3):
-        group = add_group(factory, first if index < 2 else second, f"Группа {index}")
+        group = add_group(factory, first, f"Группа {index}")
         if index == 1:
             with factory.begin() as database:
                 database.get(Group, group.id).status = GroupStatus.COMPLETED
@@ -676,12 +679,12 @@ def test_student_creation_scope_list_contract_and_validation(business_api) -> No
         headers=own_headers,
     )
 
-    assert foreign_create.status_code == 403
-    assert listing.status_code == 200
+    assert foreign_create.status_code == 404
+    assert listing.status_code == 404
     assert invalid_url.status_code == 422
     assert student_list.status_code == 403
     assert student_patch.status_code == 403
-    assert foreign_patch.status_code == 403
+    assert foreign_patch.status_code == 404
     assert server_managed_patch.status_code == 422
 
 
@@ -885,3 +888,26 @@ def test_student_transfer_is_versioned_and_preserves_account(business_api) -> No
         saved = database.get(Student, student.id)
         assert saved.user_id == account.id
         assert saved.group_id == other_curator.id
+
+
+def test_reactivated_group_forgets_its_completion_date(business_api) -> None:
+    client, factory = business_api
+    curator = add_user(client, factory, "curator")
+    group = add_group(factory, curator)
+    headers = authenticate(client, curator.login)
+    path = f"/api/v1/groups/{group.id}"
+
+    completed = client.patch(
+        path,
+        json={"expected_version": 1, "status": "completed", "actual_ends_at": "2026-12-24"},
+        headers=headers,
+    )
+    assert completed.json()["actual_ends_at"] == "2026-12-24"
+    # The edit form sends every field back, the stale date included.
+    reactivated = client.patch(
+        path,
+        json={"expected_version": 2, "status": "active", "actual_ends_at": "2026-12-24"},
+        headers=headers,
+    )
+    assert reactivated.status_code == 200, reactivated.text
+    assert reactivated.json()["actual_ends_at"] is None

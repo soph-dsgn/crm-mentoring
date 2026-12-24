@@ -36,6 +36,7 @@ export function learningErrorMessage(error:unknown):string{
     case'invalid_homework_transition':return'Это действие больше недоступно. Мы загрузили актуальное состояние'
     case'invalid_meeting_transition':return'Состояние встречи уже изменилось. Обновите данные'
     case'homework_archived':return'Сначала восстановите домашнее задание'
+    case'feedback_required':return'Напишите в комментарии, что исправить'
     case'submission_required':return'Добавьте текст или ссылку на выполненную работу'
     case'invalid_task_selection':return'Выберите уникальные неархивные задачи из стратегии этого ученика'
     default:return error.status===422?'Проверьте заполненные поля':'Не удалось выполнить действие'

@@ -59,6 +59,9 @@ export function studentFromApi(student: StudentSummary | StudentRead): Student {
     pointA: detail.point_a ?? '',
     pointB: detail.point_b ?? '',
     notes: detail.notes ?? '',
+    portfolioReadyOn: detail.portfolio_ready_on ?? '',
+    firstResponseOn: detail.first_response_on ?? '',
+    offerOn: detail.offer_on ?? '',
     strategyUpdatedAt: detail.strategy_updated_at ?? student.updated_at,
     createdAt: detail.created_at ?? student.updated_at,
     serverBacked: true,
@@ -97,6 +100,7 @@ export function studentCreateToApi(student: Student): StudentCreateRequest {
     background: student.background, experience: student.experience, strengths: student.strengths,
     growth_areas: student.growthAreas, difficulties: student.difficulties, expectations: student.expectations,
     personal_notes: student.personalNotes, point_a: student.pointA, point_b: student.pointB, notes: student.notes,
+    portfolio_ready_on: student.portfolioReadyOn || null, first_response_on: student.firstResponseOn || null, offer_on: student.offerOn || null,
   }
 }
 

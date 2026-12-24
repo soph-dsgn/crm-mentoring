@@ -12,6 +12,8 @@ from app.modules.auth.authorization import student_write_condition
 from app.modules.auth.dependencies import utc_now
 from app.modules.homeworks.models import Homework, HomeworkHistory, HomeworkItem, HomeworkStatus
 from app.modules.homeworks.schemas import HomeworkCreate, HomeworkTransition, HomeworkUpdate
+from app.modules.notifications.models import NotificationKind, NotificationTarget
+from app.modules.notifications.service import notify, responsible_curator_id, student_of_strategy
 from app.modules.strategies.models import (
     ReviewStatus,
     Strategy,
@@ -19,7 +21,7 @@ from app.modules.strategies.models import (
     StudyStatus,
     TaskHistory,
 )
-from app.modules.strategies.service import get_strategy
+from app.modules.strategies.service import advance_stage_if_complete, get_strategy
 from app.modules.students.models import Student
 from app.modules.users.audit import AuditAction
 from app.modules.users.models import User, UserRole
@@ -352,6 +354,14 @@ def _update_tasks_for_review(
                 created_at=now,
             )
         )
+    if target is HomeworkStatus.ACCEPTED:
+        advance_stage_if_complete(
+            database,
+            actor,
+            homework.strategy_id,
+            now,
+            {item.task.section_id for item in homework.items},
+        )
 
 
 def transition_homework(
@@ -385,6 +395,8 @@ def transition_homework(
         )
         if not submission_text.strip() and not submission_links:
             raise ApiError(422, "submission_required", "Submission text or link is required")
+    if payload.status is HomeworkStatus.REVISION and not (payload.curator_feedback or "").strip():
+        raise ApiError(422, "feedback_required", "Explain what to fix before returning the work")
     scope = (
         _student_scope(homework.strategy_id, actor)
         if is_student
@@ -441,6 +453,19 @@ def transition_homework(
             "to": payload.status.value,
         },
     )
+    if payload.status is HomeworkStatus.SUBMITTED:
+        student = student_of_strategy(database, homework.strategy_id)
+        if student is not None:
+            notify(
+                database,
+                [responsible_curator_id(database, student)],
+                actor=actor,
+                kind=NotificationKind.HOMEWORK_SUBMITTED,
+                target_type=NotificationTarget.HOMEWORK,
+                target_id=homework.id,
+                title=homework.title,
+                student_id=student.id,
+            )
     database.flush()
     database.expire_all()
     return _load_homework(database, homework.id)

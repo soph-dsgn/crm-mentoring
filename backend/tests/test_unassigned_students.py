@@ -119,3 +119,114 @@ def test_group_summary_names_its_curator(business_api) -> None:
     groups = client.get("/api/v1/groups", headers=headers).json()["items"]
 
     assert groups[0]["curator_name"] == "Мария"
+
+
+def test_any_curator_claims_unassigned_student_and_creator_then_loses_access(
+    business_api,
+) -> None:
+    client, factory = business_api
+    creator = add_user(client, factory, "creator")
+    claimer = add_user(client, factory, "claimer")
+    claimer_group = add_group(factory, claimer, "Группа забирающего")
+    creator_group = add_group(factory, creator, "Группа создателя")
+    student = create_unassigned(client, authenticate(client, creator.login), "Общий")
+
+    headers = authenticate(client, claimer.login)
+    visible = client.get("/api/v1/students/unassigned", headers=headers).json()["items"]
+    assert [item["id"] for item in visible] == [student["id"]]
+    # Editing the profile before it is placed stays with the creator and the owner.
+    edit = client.patch(
+        f"/api/v1/students/{student['id']}",
+        json={"expected_version": 1, "notes": "Чужое"},
+        headers=headers,
+    )
+    assert edit.status_code == 403
+    into_foreign = client.post(
+        f"/api/v1/students/{student['id']}/transfer",
+        json={"expected_version": 1, "target_group_id": creator_group.id},
+        headers=headers,
+    )
+    assert into_foreign.status_code == 403
+    claimed = client.post(
+        f"/api/v1/students/{student['id']}/transfer",
+        json={"expected_version": 1, "target_group_id": claimer_group.id},
+        headers=headers,
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["group_id"] == claimer_group.id
+
+    creator_headers = authenticate(client, creator.login)
+    assert (
+        client.get(f"/api/v1/students/{student['id']}", headers=creator_headers).status_code == 404
+    )
+    taken_back = client.post(
+        f"/api/v1/students/{student['id']}/transfer",
+        json={"expected_version": claimed.json()["version"], "target_group_id": creator_group.id},
+        headers=creator_headers,
+    )
+    assert taken_back.status_code == 404
+
+
+def test_creator_is_told_when_another_curator_takes_the_student(business_api) -> None:
+    client, factory = business_api
+    creator = add_user(client, factory, "creator")
+    other = add_user(client, factory, "other")
+    group = add_group(factory, other, "Чужая группа")
+    student = create_unassigned(client, authenticate(client, creator.login), "Зоя")
+
+    taken = client.post(
+        f"/api/v1/students/{student['id']}/transfer",
+        json={"expected_version": 1, "target_group_id": group.id},
+        headers=authenticate(client, other.login),
+    )
+    assert taken.status_code == 200, taken.text
+
+    assert client.get("/api/v1/notifications").json()["items"] == []
+    authenticate(client, creator.login)
+    items = client.get("/api/v1/notifications").json()["items"]
+    assert [(item["kind"], item["title"], item["target_id"]) for item in items] == [
+        ("student_taken", "Зоя", student["id"])
+    ]
+    assert "Чужая группа" not in str(items)
+
+
+def test_owner_sees_every_group_and_curators_only_their_own(business_api) -> None:
+    client, factory = business_api
+    owner = add_user(client, factory, "owner", owner=True)
+    first = add_user(client, factory, "first")
+    second = add_user(client, factory, "second")
+    first_group = add_group(factory, first, "Первая")
+    second_group = add_group(factory, second, "Вторая")
+
+    def listed(user, **params):
+        headers = authenticate(client, user.login)
+        items = client.get("/api/v1/groups", params=params, headers=headers).json()["items"]
+        return {item["id"]: item["curator_name"] for item in items}
+
+    assert listed(owner) == {first_group.id: "first", second_group.id: "second"}
+    assert listed(first) == {first_group.id: "first"}
+    # The curator filter cannot widen a curator's view.
+    assert listed(first, curator_id=second.id) == {}
+
+
+def test_owner_requests_cannot_link_hidden_students_or_groups(business_api) -> None:
+    client, factory = business_api
+    first = add_user(client, factory, "first")
+    second = add_user(client, factory, "second")
+    hidden_group = add_group(factory, second, "Чужая")
+    hidden = Student(group_id=hidden_group.id, name="Чужой")
+    with factory.begin() as database:
+        database.add(hidden)
+    headers = authenticate(client, first.login)
+
+    by_student = client.post(
+        "/api/v1/owner-requests", json={"title": "X", "student_id": hidden.id}, headers=headers
+    )
+    by_group = client.post(
+        "/api/v1/owner-requests", json={"title": "X", "group_id": hidden_group.id}, headers=headers
+    )
+
+    assert by_student.status_code == 422
+    assert by_student.json()["error"]["code"] == "invalid_student"
+    assert by_group.status_code == 422
+    assert by_group.json()["error"]["code"] == "invalid_group"

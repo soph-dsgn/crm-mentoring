@@ -24,6 +24,7 @@ export interface Student {
   background: string; experience: string; strengths: string; growthAreas: string;
   difficulties: string; expectations: string; personalNotes: string;
   pointA: string; pointB: string; notes: string; strategyUpdatedAt: string; createdAt: string;
+  portfolioReadyOn?: string; firstResponseOn?: string; offerOn?: string;
   serverBacked?: boolean; detailLoaded?: boolean; userId?: string | null; createdBy?: string | null; archivedAt?: string; updatedAt?: string; version?: number
 }
 export interface StrategyTask {
@@ -50,3 +51,4 @@ export interface Homework {
   strategyId?: string; links?: Record<string,string>; submissionText?: string; submissionLinks?: Record<string,string>; archivedAt?: string; updatedAt?: string; version?: number; serverBacked?: boolean; history?: HomeworkHistory[]
 }
 export interface AppData { version: 3; groups: Group[]; students: Student[]; sections: StrategySection[]; tasks: StrategyTask[]; meetings: Meeting[]; homeworks: Homework[]; demo: boolean; demoRevision?: number; importConflicts?: string[] }
+export type Page = 'overview' | 'strategies' | 'homework' | 'anya' | 'prompts' | 'accounts' | 'migration' | 'profile'

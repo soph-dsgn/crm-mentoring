@@ -122,3 +122,16 @@
 .study-quick-add p { flex-basis:100%; margin:0; color:#a13a22; font-size:13px; }
 .study-quick-add textarea:focus, .study-quick-add textarea:focus-visible { outline:none; box-shadow:none; }
 .strategy-source { margin-bottom:6px; }
+
+/* Strategy templates: pick a shared template or copy another student's outline */
+.strategy-template { display:grid; gap:14px; }
+.strategy-template-list { display:grid; gap:8px; max-height:min(50vh,420px); overflow:auto; }
+.strategy-template-item { display:flex; align-items:center; gap:10px; padding:4px 8px 4px 0; border:1px solid var(--ui-line); border-radius:var(--radius-control); background:var(--ui-surface); }
+.strategy-template-item.selected { border-color:var(--ui-text); box-shadow:0 0 0 1px var(--ui-text); }
+.strategy-template-item label { flex:1; min-width:0; display:flex; gap:10px; align-items:flex-start; padding:11px 14px; cursor:pointer; }
+.strategy-template-item input { margin-top:3px; accent-color:var(--ui-text); }
+.strategy-template-item span { display:grid; gap:3px; min-width:0; }
+.strategy-template-item strong { font-size:14px; overflow-wrap:anywhere; }
+.strategy-template-item small, .strategy-template-copy small, .strategy-template-empty { color:var(--ui-muted); font-size:12px; line-height:17px; }
+.strategy-template-delete { padding-inline:10px; }
+.strategy-template-copy { display:grid; gap:6px; }

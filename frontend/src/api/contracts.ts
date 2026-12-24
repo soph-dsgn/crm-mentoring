@@ -9,7 +9,12 @@ export type CurrentUser = {
   is_owner: boolean
   must_change_password: boolean
   is_active: boolean
+  birth_date?: string | null
+  preferences?: UserPreferences
 }
+
+export type FocusOfDay = { day: string; task_ids: string[] }
+export type UserPreferences = { effects: boolean; greeting: boolean; weekly_summary: boolean; focus?: FocusOfDay | null }
 
 export type ApiErrorEnvelope = {
   error: {
@@ -34,7 +39,7 @@ export type SafeUser = CurrentUser & {
   deactivated_at: string | null
 }
 
-export type CuratorSummary = Pick<CurrentUser, 'id' | 'login' | 'display_name' | 'photo' | 'role' | 'is_owner' | 'is_active'>
+export type CuratorSummary = Pick<CurrentUser, 'id' | 'login' | 'display_name' | 'photo' | 'role' | 'is_owner' | 'is_active'> & { birthday?: string | null }
 
 export type TemporaryCredentialResponse = {
   user: SafeUser
@@ -96,13 +101,17 @@ export type StudentSummary = {
   birth_date?: string | null
   archived_at: string | null
   updated_at: string
+  positions?: string[]
+  desired_position?: string
+  portfolio_ready_on?: string | null
+  first_response_on?: string | null
+  offer_on?: string | null
   version: number
 }
 
 export type StudentRead = StudentSummary & {
   user_id?: string | null
   created_by_user_id?: string | null
-  positions?: string[]
   documents?: { kind: 'portfolio' | 'resume'; url: string; tag: string }[]
   age: number | null
   photo: string
@@ -159,6 +168,9 @@ export type StudentWriteFields = {
   point_a?: string
   point_b?: string
   notes?: string
+  portfolio_ready_on?: string | null
+  first_response_on?: string | null
+  offer_on?: string | null
 }
 
 export type StudentCreateRequest = StudentWriteFields
@@ -415,6 +427,8 @@ export type StrategyImportTask = {
 }
 
 export type StrategyImportSection = { title: string; source_title?: string; tasks: StrategyImportTask[] }
+export type TeamOffers = { total: number; last_30_days: number }
+export type WeeklySummary = { week_start: string; week_end: string; tasks_done: number; homeworks_accepted: number; stages_passed: number; offers: number }
 export type StrategyImportProfile = { point_a?: string | null; point_b?: string | null; telegram?: string | null }
 export type StrategyImportWarning = { code: string; count: number; examples: string[] }
 
@@ -435,3 +449,7 @@ export type StrategyImportApply = {
 }
 
 export type StrategyImportResult = { strategy: StrategyRead; student_version: number; section_count: number; task_count: number }
+export type StrategyTemplateTask = { title: string; description: string; period_text: string; materials: string[]; priority: '' | 'low' | 'medium' | 'high' }
+export type StrategyTemplateRead = { id: string; name: string; author_user_id: string; author_name: string; created_at: string; task_count: number; sections: { title: string; tasks: StrategyTemplateTask[] }[] }
+export type StrategyTemplateSource = { template_id: string } | { source_student_id: string }
+export type StrategyTemplateApplyResult = { strategy: StrategyRead; section_count: number; task_count: number }

@@ -17,6 +17,7 @@ from app.modules.knowledge.models import (
 )
 from app.modules.legacy_io.models import ImportRun, LegacyIdMapping
 from app.modules.meetings.models import Meeting
+from app.modules.notifications.models import Notification
 from app.modules.owner_requests.models import OwnerRequest, OwnerRequestActivity
 from app.modules.strategies.models import (
     AnyaApproval,
@@ -25,6 +26,7 @@ from app.modules.strategies.models import (
     Strategy,
     StrategySection,
     StrategyTask,
+    StrategyTemplate,
     StudyStatus,
     TaskHistory,
 )
@@ -55,6 +57,7 @@ __all__ = [
     "KnowledgeLibraryStatus",
     "KnowledgeSourceFormat",
     "Meeting",
+    "Notification",
     "OwnerRequest",
     "OwnerRequestActivity",
     "Student",
@@ -63,6 +66,7 @@ __all__ = [
     "Strategy",
     "StrategySection",
     "StrategyTask",
+    "StrategyTemplate",
     "StudyStatus",
     "ReviewStatus",
     "TaskHistory",

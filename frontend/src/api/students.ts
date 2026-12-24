@@ -1,4 +1,4 @@
-import type { StudentCreateRequest, StudentListResponse, StudentRead, StudentSummary, StudentUpdateRequest } from './contracts'
+import type { StudentCreateRequest, StudentListResponse, StudentRead, StudentSummary, StudentUpdateRequest, TeamOffers, WeeklySummary } from './contracts'
 import { ApiError, apiRequest } from './http'
 
 const studentPath = (id: string) => `/api/v1/students/${encodeURIComponent(id)}`
@@ -7,6 +7,12 @@ const rosterPath = (groupId: string) => `/api/v1/groups/${encodeURIComponent(gro
 export { ApiError }
 
 export const studentsApi = {
+  teamOffers(signal?: AbortSignal) {
+    return apiRequest<TeamOffers>('/api/v1/team/offers', { signal })
+  },
+  weeklySummary(signal?: AbortSignal) {
+    return apiRequest<WeeklySummary>('/api/v1/me/weekly-summary', { signal })
+  },
   listPage(groupId: string, query: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
     const search = new URLSearchParams({ limit: String(query.limit ?? 100) })
     if (query.cursor) search.set('cursor', query.cursor)

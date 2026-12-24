@@ -6,7 +6,9 @@ import { Dialog } from '../Dialogs'
 import { Field } from '../Forms'
 import { dateLabel, TASK_PRIORITY, today } from '../data'
 import type { AppData } from '../types'
-import { ownerRequestsApi, type OwnerRequestActivityRead, type OwnerRequestInput, type OwnerRequestRead, type OwnerRequestStatus } from '../api/ownerRequests'
+import LinkedText from '../LinkedText'
+import { searchable } from '../searchable'
+import { ownerRequestsApi, REACTIONS, type OwnerRequestActivityRead, type OwnerRequestInput, type OwnerRequestRead, type OwnerRequestStatus, type Reaction } from '../api/ownerRequests'
 import { OWNER_REQUEST_STATUS, ownerRequestErrorMessage, type useOwnerRequests } from './useOwnerRequests'
 
 type Requests = ReturnType<typeof useOwnerRequests>
@@ -40,7 +42,13 @@ function dueState(item: OwnerRequestRead): string {
   return item.due_date < today() ? 'overdue' : item.due_date === today() ? 'today' : ''
 }
 
-export default function OwnerRequestsPanel({ data, requests, currentUserId, isOwner, onStudent }: {
+export default function OwnerRequestsPanel({ data, requests, currentUserId, isOwner, onStudent, focusId = null, onFocused, createKey = 0, onCreateOpened }: {
+  /** Bumped by the command palette «Задача Ане» to open the new-request form once. */
+  createKey?: number
+  onCreateOpened?: () => void
+  /** A request to open right away, e.g. from a notification; opened once it is in the list. */
+  focusId?: string | null
+  onFocused?: () => void
   data: AppData
   requests: Requests
   currentUserId: string
@@ -53,14 +61,19 @@ export default function OwnerRequestsPanel({ data, requests, currentUserId, isOw
   const [draft, setDraft] = useState<{ item: OwnerRequestRead | null; values: OwnerRequestInput } | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const opened = requests.items.find(item => item.id === openId) ?? null
+  useEffect(() => { if (createKey > 0) { setDraft({ item: null, values: { ...blank } }); onCreateOpened?.() } }, [createKey, onCreateOpened])
+  useEffect(() => {
+    if (!focusId || !requests.items.some(item => item.id === focusId)) return
+    setOpenId(focusId); setFilter('all'); onFocused?.()
+  }, [focusId, onFocused, requests.items])
 
   const authors = useMemo(() => [...new Map(requests.items.map(item => [item.author_user_id, item.author_name])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'ru')), [requests.items])
-  const normalized = query.trim().toLocaleLowerCase('ru-RU')
+  const normalized = searchable(query)
   const studentName = (id: string | null) => data.students.find(item => item.id === id)?.name ?? ''
   const groupName = (id: string | null) => data.groups.find(item => item.id === id)?.name ?? ''
   const visible = requests.items
     .filter(item => matches(filter, item.status) && (author === 'all' || item.author_user_id === author))
-    .filter(item => !normalized || [item.title, item.description, item.author_name, studentName(item.student_id)].some(value => value.toLocaleLowerCase('ru-RU').includes(normalized)))
+    .filter(item => !normalized || [item.title, item.description, item.author_name, studentName(item.student_id)].some(value => searchable(value).includes(normalized)))
     .sort((a, b) => OPEN.includes(a.status) && OPEN.includes(b.status)
       ? PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.created_at.localeCompare(b.created_at)
       : b.updated_at.localeCompare(a.updated_at))
@@ -135,6 +148,7 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [thanked, setThanked] = useState(false)
   const student = data.students.find(entry => entry.id === item.student_id)
   const group = data.groups.find(entry => entry.id === item.group_id)
   const canEdit = isOwner ? OPEN.includes(item.status) : isAuthor && item.status === 'new'
@@ -147,6 +161,9 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
     setPending(true); setError('')
     try { await action(); setDecision(null); setReason(''); await reload() } catch (failure) { setError(ownerRequestErrorMessage(failure)) } finally { setPending(false) }
   }
+  // Reactions update one comment in place; a failed one just leaves the thread as it was.
+  const react = (entry: OwnerRequestActivityRead, emoji: Reaction) => { void ownerRequestsApi.react(item.id, entry.id, emoji).then(next => setActivity(current => current?.map(row => row.id === next.id ? next : row) ?? current)).catch(() => undefined) }
+  const thank = () => { void ownerRequestsApi.thank(item.id).then(() => setThanked(true)).catch(failure => setError(ownerRequestErrorMessage(failure))) }
   const move = (action: Action, text = '') => void run(() => requests.transition(item, action.to, text.trim() || undefined))
 
   return <Dialog open title={item.title} description={`${OWNER_REQUEST_STATUS[item.status]} · ${item.author_name} · создана ${dateLabel(item.created_at.slice(0, 10))}`} onClose={onClose} dismissible={!pending} wide>
@@ -157,12 +174,13 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
         <div><dt>Ученик</dt><dd>{student ? <button className="text-link" onClick={() => onStudent(student.id)}>{student.name}</button> : 'Не выбран'}</dd></div>
         <div><dt>Группа</dt><dd>{group ? `${group.name}${group.curatorName ? ` · ${group.curatorName}` : ''}` : 'Не выбрана'}</dd></div>
       </dl>
-      <div className="owner-request-description">{item.description ? item.description : <span className="muted">Описание не заполнено</span>}</div>
-      {item.resolution && <div className="approval-note"><small>{item.status === 'declined' ? 'Почему отклонена' : 'Ответ Ани'}</small><p>{item.resolution}</p></div>}
+      <div className="owner-request-description">{item.description ? <LinkedText text={item.description}/> : <span className="muted">Описание не заполнено</span>}</div>
+      {item.resolution && <div className="approval-note"><small>{item.status === 'declined' ? 'Почему отклонена' : 'Ответ Ани'}</small><p><LinkedText text={item.resolution}/></p></div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {!decision && <div className="approval-actions">
         {actionsFor(item, isOwner, isAuthor).map(action => <button key={action.to + action.label} className={`btn ${action.primary ? 'dark' : 'secondary'}`} disabled={pending} onClick={() => action.comment ? setDecision(action) : move(action)}>{action.label}</button>)}
         {canEdit && <button className="btn secondary" disabled={pending} onClick={onEdit}>Редактировать</button>}
+        {isOwner && !isAuthor && <button className="btn secondary thanks-button" disabled={thanked} onClick={thank}>{thanked ? 'Спасибо отправлено ✓' : 'Сказать спасибо 🙏'}</button>}
       </div>}
       {decision && <form className="approval-reply" onSubmit={event => { event.preventDefault(); if (decision.comment !== 'required' || reason.trim()) move(decision, reason) }}>
         <label className="approval-comment">{decision.comment === 'required' ? 'Почему отклоняете' : 'Ответ для куратора (необязательно)'}<textarea autoFocus rows={3} value={reason} onChange={event => setReason(event.target.value)} placeholder="Куратор увидит этот ответ"/></label>
@@ -172,11 +190,12 @@ function RequestDetail({ item, data, requests, isOwner, isAuthor, onClose, onStu
         <h3>История и комментарии</h3>
         {activityError && <p className="form-error" role="alert">{activityError}</p>}
         {activity === null && !activityError && <p className="muted">Загружаем…</p>}
-        {activity?.length === 0 && <p className="muted">Пока без комментариев</p>}
+        {activity?.length === 0 && <p className="muted">Пока без комментариев — можно начать разговор первым</p>}
         {activity?.map(entry => <article key={entry.id} className={`owner-request-entry ${entry.kind}`}>
           <header><strong>{entry.author_name}</strong><time dateTime={entry.created_at}>{new Date(entry.created_at.endsWith('Z') || entry.created_at.includes('+') ? entry.created_at : `${entry.created_at}Z`).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></header>
           {entry.kind === 'status' && entry.to_status && <p className="owner-request-transition">{entry.from_status ? `${OWNER_REQUEST_STATUS[entry.from_status]} → ` : ''}{OWNER_REQUEST_STATUS[entry.to_status]}</p>}
-          {entry.body && <p>{entry.body}</p>}
+          {entry.body && <p><LinkedText text={entry.body}/></p>}
+          {entry.kind === 'comment' && <div className="owner-request-reactions" role="group" aria-label="Реакции">{REACTIONS.map(emoji => { const summary = entry.reactions?.find(row => row.emoji === emoji); return <button key={emoji} type="button" className={summary?.mine ? 'mine' : ''} aria-pressed={Boolean(summary?.mine)} aria-label={`${emoji} ${summary?.count ?? 0}`} onClick={() => react(entry, emoji)}><span aria-hidden="true">{emoji}</span>{summary?.count ? <small>{summary.count}</small> : null}</button> })}</div>}
         </article>)}
         <form className="owner-request-comment" onSubmit={event => { event.preventDefault(); const body = comment.trim(); if (body) void run(async () => { await ownerRequestsApi.comment(item.id, body); setComment('') }) }}>
           <textarea aria-label="Комментарий" rows={2} value={comment} disabled={pending} onChange={event => setComment(event.target.value)} placeholder="Уточнение, вопрос или ответ"/>

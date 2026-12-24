@@ -19,7 +19,21 @@ try {
   const { GroupsPage } = await server.ssrLoadModule('/src/GroupViews.tsx')
   const { motionScrollBehavior } = await server.ssrLoadModule('/src/motion.ts')
   const { safeExternalUrl } = await server.ssrLoadModule('/src/safeExternalUrl.ts')
-  const { normalizeData, applyApprovalStatus, applyHomeworkPatch, archiveTask, recallApproval, studentTasks, needsAnyaApproval, nearestTask, planProgress, curriculumProgress, taskColumn, homeworkText, addCalendarMonths } = dataModule
+  const { normalizeData, applyApprovalStatus, applyHomeworkPatch, archiveTask, recallApproval, studentTasks, needsAnyaApproval, nearestTask, dateLabel, today, planProgress, curriculumProgress, taskColumn, homeworkText, addCalendarMonths } = dataModule
+  const { searchable } = await server.ssrLoadModule('/src/searchable.ts')
+  for (const [name, query] of [['Ёжикова', 'ежикова'], ['Zoë', 'zoe'], ['Марк О’Нил', 'марк онил'], ['Андрей', 'андрей']]) assert.ok(searchable(name).includes(searchable(query)), name)
+  const { plural } = await server.ssrLoadModule('/src/plural.ts')
+  assert.deepEqual([1, 2, 5, 11, 21].map(count => plural(count, 'задача', 'задачи', 'задач')), ['1 задача', '2 задачи', '5 задач', '11 задач', '21 задача'])
+  const { default: LinkedText } = await server.ssrLoadModule('/src/LinkedText.tsx')
+  const linked = load(renderToStaticMarkup(React.createElement(LinkedText, { text: 'Макет (https://a.example/x?b=1), <b> javascript:alert(1)' })))
+  assert.deepEqual(linked('a').map((_, link) => linked(link).attr('href')).get(), ['https://a.example/x?b=1'])
+  assert.equal(linked.text(), 'Макет (https://a.example/x?b=1), <b> javascript:alert(1)')
+  const { keepForm, keptFormOf, forgetForm } = await server.ssrLoadModule('/src/keptForm.ts')
+  keepForm({ userId: 'one', form: { modal: 'student', student: { name: 'Черновик' } }, notes: [] })
+  assert.equal(keptFormOf('two'), null)
+  assert.equal(keptFormOf('one').form.student.name, 'Черновик')
+  forgetForm()
+  assert.equal(keptFormOf('one'), null)
   const { mergeStrategies } = await server.ssrLoadModule('/src/strategyImport.ts')
   const staticRoot = new URL('../public/', import.meta.url)
   const staticFiles = (await readdir(staticRoot, { recursive: true, withFileTypes: true }))
@@ -90,6 +104,21 @@ try {
   assert.equal(legacy.tasks.length, 1)
   assert.equal(taskColumn(legacy.tasks[0]), 'progress')
   assert.equal(nearestTask([{...legacy.tasks[0],id:'later',order:2,dueAt:'2020-01-01'},{...legacy.tasks[0],id:'first',order:1,dueAt:'2030-01-01'}]).id, 'first')
+  const stageSections = [{ id: 'practice', title: '02 Практика' }, { id: 'portfolio', title: '03 Портфолио' }]
+  const practiceFirst = [{...legacy.tasks[0],id:'exercise',order:1,sectionId:'practice',studyStatus:'not_started'},{...legacy.tasks[0],id:'case',order:2,sectionId:'portfolio',studyStatus:'not_started'}]
+  assert.equal(nearestTask(practiceFirst, stageSections).id, 'case')
+  assert.equal(nearestTask(practiceFirst.slice(0, 1), stageSections).id, 'exercise')
+  // Positions repeat in every section: the section order decides first.
+  const orderedSections = [{ id: 'replies', title: '04 Отклики', order: 3 }, { id: 'intro', title: '01 Введение', order: 0 }]
+  const sameOrder = [{...legacy.tasks[0],id:'reply',order:0,sectionId:'replies',studyStatus:'not_started'},{...legacy.tasks[0],id:'start',order:1,sectionId:'intro',studyStatus:'not_started'}]
+  assert.equal(nearestTask(sameOrder, orderedSections).id, 'start')
+  assert.equal(nearestTask([{...sameOrder[0],studyStatus:'in_progress'}, sameOrder[1]], orderedSections).id, 'reply')
+  assert.match(dateLabel('2020-01-15'), /2020/)
+  assert.doesNotMatch(dateLabel(today()), /\d{4}/)
+  const { parseRoute, routeHash } = await server.ssrLoadModule('/src/route.ts')
+  for (const hash of ['#/', '#/groups', '#/groups/g-1', '#/students', '#/students/s-1', '#/students/s-1/notes', '#/homework', '#/anya', '#/profile']) assert.equal(routeHash(parseRoute(hash)), hash)
+  for (const hash of ['', '#/nope', '#/constructor', '#/%E0%A4%A']) assert.equal(parseRoute(hash).page, 'overview')
+  assert.equal(routeHash(parseRoute('#/students/s-1/unknown')), '#/students/s-1')
   const anyaLegacy = normalizeData({ version: 3, groups: [], students: [], tasks: [{ id: 'anya', studentId: 'student', title: 'Ревью', status: 'done', studyStatus: 'done', owner: 'Аня', approvalStatus: 'revision', reviewStatus: 'revision' }] })
   assert.equal(anyaLegacy.tasks[0].reviewStatus, 'none')
   assert.equal(taskColumn(anyaLegacy.tasks[0]), 'done')
@@ -159,6 +188,9 @@ try {
     '| 1 | **Резюме:** Собрать опыт https://example.com/template | 🔥 Высокий |',
     '| 2 | **Кейс \\| UI:** Первая строка вторая | — |',
   ].join('\n'))
+  // Curators do not set deadlines: dated items and a due date never reach the homework text.
+  const datedText = homeworkText('ДЗ', [{ taskId: '3', title: 'Отклики', description: '', url: '', materials: [], dueAt: '2026-12-31', priority: '' }], '2026-12-31')
+  assert.ok(!/срок|дедлайн/i.test(datedText))
   const noop = () => {}
   const anyaMarkup = renderToStaticMarkup(React.createElement(AnyaPage, { data: { ...approvalData, tasks: [approvalTask], students: [{ id: 'student', groupId: 'group', name: 'Настя' }], groups: [{ id: 'group', name: 'Группа 1' }] }, onStudent: noop, onTask: noop, onApproval: noop, onRecall: noop, onComment: noop, onType: noop, onMaterial: noop }))
   assert.ok(anyaMarkup.includes('Настя'))
@@ -234,6 +266,7 @@ try {
   const overviewMarkup = renderToStaticMarkup(React.createElement(PlanOverview, { data:{...seeded,homeworks:[]}, activeGroups:seeded.groups, tasks:[{...old,dueAt:'2020-01-01'}], attention:[], upcoming:[{...old,dueAt:'2020-01-01'}], onGroup:noop, onStudent:noop, onTask:noop, onReview:noop, onNewGroup:noop, onStrategies:noop, onAnya:noop, onHomework:noop }))
   assert.ok(!overviewMarkup.includes('просрочено'))
   assert.ok(!overviewMarkup.includes('Сроки и задачи'))
+  assert.ok(overviewMarkup.includes('Мой день'))
   const profileMarkup = renderToStaticMarkup(React.createElement(ProfilePage, { data:{...seeded,meetings:datedRoundTrip.meetings}, student:seeded.students[0], tasks:[{...old,studentId:seeded.students[0].id,studyStatus:'in_progress'}], initialTab:'meetings', navigationKey:0, focusedHomeworkId:null, onTabChange:noop, onBack:noop, onAllGroups:noop, onEdit:noop, onDelete:noop, onNewTask:noop, onEditTask:noop, onStudyStatus:noop, onMove:noop, onAddSection:noop, onRenameSection:noop, onDeleteSection:noop, onChangeSection:noop, onPatch:noop, onAddMeeting:noop, onDeleteMeeting:noop, onCreateHomework:()=>'', onUpdateHomework:noop, onDeleteHomework:noop }))
   assert.ok(profileMarkup.includes('Задачи к встрече'))
   assert.ok(profileMarkup.includes('task-card'))
