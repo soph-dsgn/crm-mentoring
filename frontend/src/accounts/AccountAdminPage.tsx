@@ -65,6 +65,7 @@ export function TemporaryCredentialDialog({ credential, onClose }: { credential:
     title="Временные данные для входа"
     description="Пароль показывается только сейчас. После закрытия восстановить его нельзя"
     onClose={onClose}
+    dismissible={false}
   >
     {credential&&<div className="credential-content">
       <div><span>Логин</span><code>{credential.login}</code></div>

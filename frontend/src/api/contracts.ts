@@ -101,13 +101,17 @@ export type StudentSummary = {
   birth_date?: string | null
   archived_at: string | null
   updated_at: string
+  positions?: string[]
+  desired_position?: string
+  portfolio_ready_on?: string | null
+  first_response_on?: string | null
+  offer_on?: string | null
   version: number
 }
 
 export type StudentRead = StudentSummary & {
   user_id?: string | null
   created_by_user_id?: string | null
-  positions?: string[]
   documents?: { kind: 'portfolio' | 'resume'; url: string; tag: string }[]
   age: number | null
   photo: string
@@ -128,9 +132,6 @@ export type StudentRead = StudentSummary & {
   point_a: string
   point_b: string
   notes?: string
-  portfolio_ready_on?: string | null
-  first_response_on?: string | null
-  offer_on?: string | null
   strategy_updated_at: string
   created_at: string
 }

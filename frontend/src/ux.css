@@ -464,3 +464,9 @@ html { scrollbar-gutter:stable; }
 .docx-sheet ul { list-style: disc; }
 .docx-sheet ol { list-style: decimal; }
 .docx-sheet a { color: #2f5fc4; text-decoration: underline; }
+
+/* An unavailable action must look unavailable, whatever its colour */
+.btn:disabled, .btn:disabled:hover { opacity:.4; cursor:default; transform:none; }
+.field-hint { color:#b3363e; font-size:12px; font-weight:500; }
+.focus-search { width:100%; margin-top:12px; padding:10px 12px; border:1px solid transparent; border-radius:12px; background:var(--ui-bg); font:inherit; font-size:14px; }
+.notes-actions { flex-wrap:wrap; align-items:center; gap:8px; }

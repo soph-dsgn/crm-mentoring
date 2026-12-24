@@ -68,16 +68,19 @@ export default function StudentFilesPanel({ studentId, canManage, onDeleted }: {
   const upload = async (files: FileList | null) => {
     const chosen = [...(files ?? [])]
     if (!chosen.length || pending) return
-    const tooBig = chosen.find(file => file.size > MAX_BYTES)
-    if (tooBig) { setError(`«${tooBig.name}» больше 10 МБ`); return }
     setPending(true); setError('')
-    try {
-      for (const file of chosen) {
+    // One bad file must not cost the rest of the batch.
+    const failed: string[] = []
+    for (const file of chosen) {
+      if (file.size > MAX_BYTES) { failed.push(`«${file.name}»: больше 10 МБ`); continue }
+      try {
         const saved = await studentFilesApi.upload(studentId, file, kind, tag.trim())
         setItems(current => [saved, ...(current ?? [])])
-      }
-      setTag('')
-    } catch (reason) { setError(studentFileErrorMessage(reason)) } finally { setPending(false) }
+      } catch (reason) { failed.push(`«${file.name}»: ${studentFileErrorMessage(reason)}`) }
+    }
+    if (failed.length) setError(`Не загружено — ${failed.join('; ')}`)
+    else setTag('')
+    setPending(false)
   }
 
   return <section className="surface student-files-panel" aria-label="Файлы ученика">

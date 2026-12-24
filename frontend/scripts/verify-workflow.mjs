@@ -19,7 +19,7 @@ try {
   const { GroupsPage } = await server.ssrLoadModule('/src/GroupViews.tsx')
   const { motionScrollBehavior } = await server.ssrLoadModule('/src/motion.ts')
   const { safeExternalUrl } = await server.ssrLoadModule('/src/safeExternalUrl.ts')
-  const { normalizeData, applyApprovalStatus, applyHomeworkPatch, archiveTask, recallApproval, studentTasks, needsAnyaApproval, nearestTask, planProgress, curriculumProgress, taskColumn, homeworkText, addCalendarMonths } = dataModule
+  const { normalizeData, applyApprovalStatus, applyHomeworkPatch, archiveTask, recallApproval, studentTasks, needsAnyaApproval, nearestTask, dateLabel, today, planProgress, curriculumProgress, taskColumn, homeworkText, addCalendarMonths } = dataModule
   const { mergeStrategies } = await server.ssrLoadModule('/src/strategyImport.ts')
   const staticRoot = new URL('../public/', import.meta.url)
   const staticFiles = (await readdir(staticRoot, { recursive: true, withFileTypes: true }))
@@ -94,6 +94,17 @@ try {
   const practiceFirst = [{...legacy.tasks[0],id:'exercise',order:1,sectionId:'practice',studyStatus:'not_started'},{...legacy.tasks[0],id:'case',order:2,sectionId:'portfolio',studyStatus:'not_started'}]
   assert.equal(nearestTask(practiceFirst, stageSections).id, 'case')
   assert.equal(nearestTask(practiceFirst.slice(0, 1), stageSections).id, 'exercise')
+  // Positions repeat in every section: the section order decides first.
+  const orderedSections = [{ id: 'replies', title: '04 Отклики', order: 3 }, { id: 'intro', title: '01 Введение', order: 0 }]
+  const sameOrder = [{...legacy.tasks[0],id:'reply',order:0,sectionId:'replies',studyStatus:'not_started'},{...legacy.tasks[0],id:'start',order:1,sectionId:'intro',studyStatus:'not_started'}]
+  assert.equal(nearestTask(sameOrder, orderedSections).id, 'start')
+  assert.equal(nearestTask([{...sameOrder[0],studyStatus:'in_progress'}, sameOrder[1]], orderedSections).id, 'reply')
+  assert.match(dateLabel('2020-01-15'), /2020/)
+  assert.doesNotMatch(dateLabel(today()), /\d{4}/)
+  const { parseRoute, routeHash } = await server.ssrLoadModule('/src/route.ts')
+  for (const hash of ['#/', '#/groups', '#/groups/g-1', '#/students', '#/students/s-1', '#/students/s-1/notes', '#/homework', '#/anya', '#/profile']) assert.equal(routeHash(parseRoute(hash)), hash)
+  for (const hash of ['', '#/nope', '#/constructor', '#/%E0%A4%A']) assert.equal(parseRoute(hash).page, 'overview')
+  assert.equal(routeHash(parseRoute('#/students/s-1/unknown')), '#/students/s-1')
   const anyaLegacy = normalizeData({ version: 3, groups: [], students: [], tasks: [{ id: 'anya', studentId: 'student', title: 'Ревью', status: 'done', studyStatus: 'done', owner: 'Аня', approvalStatus: 'revision', reviewStatus: 'revision' }] })
   assert.equal(anyaLegacy.tasks[0].reviewStatus, 'none')
   assert.equal(taskColumn(anyaLegacy.tasks[0]), 'done')

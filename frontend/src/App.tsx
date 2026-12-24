@@ -10,7 +10,7 @@ import TaskForm from './TaskForm'
 import { hasTechnicalUntitledTitle } from './taskPresentation'
 import { GroupForm, StudentForm, type StrategySource } from './Forms'
 import { activeTasks, addCalendarMonths, emptyData, stageLabel, studentTasks, taskColumn, today, uid } from './data'
-import type { AppData, ApprovalStatus, Group, GroupStatus, Homework, Meeting, Stage, StrategySection, StrategyTask, Student, StudyStatus } from './types'
+import type { AppData, ApprovalStatus, Group, GroupStatus, Homework, Meeting, Page, Stage, StrategySection, StrategyTask, Student, StudyStatus } from './types'
 import HomeworkPage from './HomeworkPage'
 import AnyaPage from './AnyaPage'
 import OwnerRequestsPanel from './anya/OwnerRequestsPanel'
@@ -37,13 +37,13 @@ import { useServerGroupsStudents } from './groups/useServerGroupsStudents'
 import { canWriteGroup, canWriteStudent, groupStudentErrorMessage, serverDomainData } from './groups/groupStudentState'
 import { ApiError } from './api/http'
 import { authApi } from './api/auth'
+import { parseRoute, routeHash } from './route'
 import { useServerStrategies } from './strategies/useServerStrategies'
 import { strategyErrorMessage, withServerStrategies } from './strategies/strategyState'
 import { useServerLearning } from './learning/useServerLearning'
 import { learningErrorMessage, withServerLearning } from './learning/learningState'
 import { safeExternalUrl } from './safeExternalUrl'
 
-type Page = 'overview' | 'strategies' | 'homework' | 'anya' | 'prompts' | 'accounts' | 'migration' | 'profile'
 const KnowledgePage = lazy(() => import('./KnowledgePage'))
 // Owner-only, rarely opened: kept out of the initial bundle.
 const MigrationPage = lazy(() => import('./migration/MigrationPage'))
@@ -67,11 +67,12 @@ function App() {
   const currentUser = useCurrentUser()
   const { logout, changePassword, refreshCurrentUser } = useAuth()
 
-  const [page, setPage] = useState<Page>('overview')
-  const [groupsView,setGroupsView]=useState<'groups'|'students'>('groups')
+  const [initialRoute] = useState(() => parseRoute(window.location.hash))
+  const [page, setPage] = useState<Page>(initialRoute.page)
+  const [groupsView,setGroupsView]=useState<'groups'|'students'>(initialRoute.groupsView)
   const [groupsFilter,setGroupsFilter]=useState<GroupStatus>('active')
-  const [groupId, setGroupId] = useState<string | null>(null)
-  const [studentId, setStudentId] = useState<string | null>(null)
+  const [groupId, setGroupId] = useState<string | null>(initialRoute.groupId)
+  const [studentId, setStudentId] = useState<string | null>(initialRoute.studentId)
   const [modal, setModal] = useState<Modal>(null)
   const [transferGroupId, setTransferGroupId] = useState('')
   const [draftGroup, setDraftGroup] = useState<Group | null>(null)
@@ -79,7 +80,7 @@ function App() {
   const [draftTask, setDraftTask] = useState<StrategyTask | null>(null)
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null)
   const [focusedHomeworkId, setFocusedHomeworkId] = useState<string | null>(null)
-  const [profileTab, setProfileTab] = useState<ProfileTab>('overview')
+  const [profileTab, setProfileTab] = useState<ProfileTab>(initialRoute.tab)
   const [returnPage,setReturnPage]=useState<Page|null>(null)
   const [studentBackToRoster,setStudentBackToRoster]=useState(false)
 
@@ -271,6 +272,60 @@ function App() {
   const setApproval = async (id: string, status: ApprovalStatus, comment?:string) => {const task=domainData.tasks.find(item=>item.id===id);if(!task)return;try{await strategyDomain.transitionApproval(task,status,comment)}catch(error){setNotice({title:'Не удалось изменить согласование',description:strategyErrorMessage(error)});if(error instanceof ApiError&&[403,404].includes(error.status)){strategyDomain.evictStudent(task.studentId);void serverDomain.load()}} }
   const moveOrder = (task: StrategyTask, delta: number) => {void strategyDomain.reorderTasks(task,delta).catch(error=>setNotice({title:'Не удалось изменить порядок задач',description:strategyErrorMessage(error)})) }
   const moveSection=(section:StrategySection,delta:number)=>{if(!section.serverBacked)return;const ordered=domainData.sections.filter(item=>item.studentId===section.studentId).sort((a,b)=>a.order-b.order);const index=ordered.findIndex(item=>item.id===section.id);const target=ordered[index+delta];if(!target)return;[ordered[index],ordered[index+delta]]=[ordered[index+delta],ordered[index]];void strategyDomain.reorderSections(section.studentId,ordered).catch(error=>setNotice({title:'Не удалось изменить порядок разделов',description:strategyErrorMessage(error)}))}
+  // The address follows the screen, so F5, «Назад» and a copied link lead to the same place.
+  const [urlVisit, setUrlVisit] = useState(1)
+  const handledVisit = useRef(0)
+  const replaceUrl = useRef(false)
+  useEffect(() => {
+    const next = routeHash({ page, groupsView, groupId, studentId, tab: profileTab })
+    const replace = replaceUrl.current
+    replaceUrl.current = false
+    if (next === (window.location.hash || '#/')) return
+    window.history[replace ? 'replaceState' : 'pushState'](null, '', next)
+  }, [page, groupsView, groupId, studentId, profileTab])
+  const visitUrl = useRef<() => void>(() => undefined)
+  visitUrl.current = () => {
+    const route = parseRoute(window.location.hash)
+    openPage(route.page)
+    setModal(null)
+    // An object page says nothing about the list: keep the view the curator had.
+    if (!route.groupId && !route.studentId) setGroupsView(route.groupsView)
+    setGroupId(route.groupId)
+    setStudentId(route.studentId)
+    setProfileTab(route.tab)
+    setFocusedHomeworkId(null)
+    setStudentBackToRoster(false)
+    setUrlVisit(visit => visit + 1)
+  }
+  useEffect(() => {
+    const onPopState = () => visitUrl.current()
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+  // An address opened directly brings only an id: load the object, or explain that it is unavailable.
+  useEffect(() => {
+    if (serverDomain.status !== 'ready' || handledVisit.current === urlVisit) return
+    handledVisit.current = urlVisit
+    if (page !== 'strategies' || (!studentId && !groupId)) return
+    if (studentId ? student : group) {
+      const refresh = student ? Promise.all([serverDomain.refreshStudent(student.id), strategyDomain.refreshStudent(student.id), learningDomain.refreshStudent(student.id)]) : serverDomain.refreshGroup(groupId!)
+      void Promise.resolve(refresh).catch(error => setNotice({ title: 'Не удалось обновить данные', description: error instanceof ApiError ? learningErrorMessage(error) : groupStudentErrorMessage(error) }))
+      return
+    }
+    replaceUrl.current = true
+    setStudentId(null)
+    setGroupId(null)
+    setNotice({ title: studentId ? 'Профиль недоступен' : 'Группа недоступна', description: 'Ссылка устарела, или у вас нет доступа' })
+  }, [group, groupId, learningDomain, page, serverDomain, strategyDomain, student, studentId, urlVisit])
+  // The next person to sign in on this computer starts from «Мой день», not from this address.
+  const signOut = () => logout().then(() => window.history.replaceState(null, '', '#/'))
+  const notesDrafts = useRef(new Map<string, string>())
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (notesDrafts.current.size) event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+
   const removeGroup = (g: Group) => { setConfirmState({title:'Переместить группу в архив?',description:`Группа «${g.name}» и её состав сохранятся. Группу можно будет восстановить`,confirmLabel:'Переместить в архив',action:async()=>{const next=await serverDomain.changeGroupStatus(g,'archived');toasts.show({title:'Группа в архиве',description:g.name,undo:()=>serverDomain.changeGroupStatus(next,g.status),undoError:groupStudentErrorMessage})},getErrorMessage:groupStudentErrorMessage}) }
   const removeStudent = (s: Student) => {setConfirmState({title:'Переместить профиль в архив?',description:`Профиль «${s.name}», аккаунт и учебная история сохранятся`,confirmLabel:'Переместить в архив',action:async()=>{const next=await serverDomain.setStudentArchived(s,true);toasts.show({title:'Профиль в архиве',description:s.name,undo:()=>serverDomain.setStudentArchived(next,false),undoError:groupStudentErrorMessage})},getErrorMessage:groupStudentErrorMessage}) }
   const restoreStudent=(s:Student)=>setConfirmState({title:'Восстановить профиль?',description:`Профиль «${s.name}» снова появится среди активных`,confirmLabel:'Восстановить',action:async()=>{await serverDomain.setStudentArchived(s,false)},getErrorMessage:groupStudentErrorMessage})
@@ -328,7 +383,7 @@ function App() {
     <header className="workspace-toolbar">
       <div className="workspace-toolbar-left"><button className="brand-logo" aria-label="Кураторская — обзор" title="Обзор" onClick={() => { openPage('overview'); onLogoClick() }}><img src="/brand-star.svg" width="28" height="28" alt=""/><span>Кураторская</span></button></div>
       <nav className="toolbar-nav" aria-label="Основная навигация">{visibleNav.map(({ id, label, icon: Icon }) => { const badge=navBadges[id]; return <button key={id} className={page === id ? 'active' : ''} aria-current={page===id?'page':undefined} onClick={() => openPage(id)}><Icon size={17}/><span>{label}</span>{badge?<i className="toolbar-badge" aria-label={`требуют действия: ${badge}`}>{badge}</i>:null}</button> })}</nav>
-      <div className="workspace-toolbar-right"><button className="toolbar-icon" aria-label="Поиск и команды" aria-keyshortcuts="Control+K /" title="Поиск и команды · Ctrl+K" onMouseDown={event => event.preventDefault()} onClick={() => setSearchOpen(v => !v)}><Search size={16} weight="regular"/></button><NotificationsBell userId={currentUser.id} onOpen={openNotification}/><AccountMenu user={currentUser} logoutPending={logoutPending} onOpen={target => openPage(target)} onLogout={() => { setLogoutPending(true); void logout().catch(() => setNotice({title:'Не удалось выйти',description:'Сессия остаётся активной. Проверьте соединение с сервером и повторите попытку'})).finally(() => setLogoutPending(false)) }}/></div>
+      <div className="workspace-toolbar-right"><button className="toolbar-icon" aria-label="Поиск и команды" aria-keyshortcuts="Control+K /" title="Поиск и команды · Ctrl+K" onMouseDown={event => event.preventDefault()} onClick={() => setSearchOpen(v => !v)}><Search size={16} weight="regular"/></button><NotificationsBell userId={currentUser.id} onOpen={openNotification}/><AccountMenu user={currentUser} logoutPending={logoutPending} onOpen={target => openPage(target)} onLogout={() => { setLogoutPending(true); void signOut().catch(() => setNotice({title:'Не удалось выйти',description:'Сессия остаётся активной. Проверьте соединение с сервером и повторите попытку'})).finally(() => setLogoutPending(false)) }}/></div>
       <AnimatePresence initial={false}>{searchOpen && <CommandPalette key="search" data={domainData} requests={ownerRequests.items} commands={paletteCommands} onStudent={id => openStudent(id)} onGroup={openGroup} onTask={openTask} onHomework={openReview} onRequest={openRequest} onClose={() => setSearchOpen(false)}/>}</AnimatePresence>
     </header>
     <main className={`main ${page === 'overview' ? 'overview-main' : ''}`}>
@@ -342,13 +397,13 @@ function App() {
         {page === 'strategies'&&(serverDomain.status==='ready') && group && !student && <GroupDetailPage data={domainData} group={group} canWrite={currentGroupWritable} onBack={returnPage?returnToSource:()=>{setGroupId(null)}} backLabel={returnPage?`Вернуться: ${(visibleNav.find(item=>item.id===returnPage)?.label??extraPageLabels[returnPage])}`:'Все группы'} onStudent={id=>{setStudentBackToRoster(false);openStudent(id)}} onNewStudent={() => { setFormError('');setNewStudentSource('crm');setDraftStudent(newStudent(group.id)); setModal('student') }} onEditGroup={() => {void editGroup(group)}} onStatus={status => setGroupStatus(group,status)}/>}
         {page==='strategies'&&student&&strategyDomain.status==='loading'&&<div className="account-state" role="status"><span className="account-spinner"/>Загружаем стратегию…</div>}
         {page==='strategies'&&student&&strategyDomain.status==='error'&&<div className="account-state account-state-error" role="alert"><strong>Не удалось загрузить стратегию</strong><p>{strategyErrorMessage(strategyDomain.error)}</p><button className="btn secondary" onClick={()=>void strategyDomain.refreshStudent(student.id)}>Повторить</button></div>}
-        {page === 'strategies'&&(serverDomain.status==='ready'&&strategyDomain.status==='ready') && student && <ProfilePage key={student.id} quickFillKey={quickFill.studentId===student.id?quickFill.key:0} onQuickAdd={currentStudentWritable&&student.serverBacked?quickAddTasks:undefined} data={domainData} student={student} tasks={currentTasks} initialTab={profileTab} navigationKey={profileNavigationKey} focusedHomeworkId={focusedHomeworkId} onTabChange={setProfileTab} onBack={() => {setStudentId(null);setStudentBackToRoster(false)}} onAllGroups={() => {setStudentId(null);setGroupId(null);setGroupsView('groups');setReturnPage(null);setStudentBackToRoster(false)}} onReturn={returnPage?returnToSource:studentBackToRoster?()=>{setStudentId(null);setGroupId(null);setGroupsView('students');setStudentBackToRoster(false)}:undefined} returnLabel={returnPage?(visibleNav.find(item=>item.id===returnPage)?.label??extraPageLabels[returnPage]):studentBackToRoster?'список учеников':undefined} serverManaged={student.serverBacked} hasStrategy={!student.serverBacked||Boolean(strategyDomain.strategies[student.id])} onImportStrategy={student.serverBacked&&currentStudentWritable?()=>setModal('strategyImport'):undefined} onTemplateStrategy={student.serverBacked&&currentStudentWritable?()=>setModal('strategyTemplate'):undefined} onSaveTemplate={student.serverBacked&&strategyDomain.strategies[student.id]?()=>setModal('saveTemplate'):undefined} onRestoreTask={currentStudentWritable?removeTask:undefined} onDeleteTask={currentStudentWritable?deleteTaskForever:undefined} onCreateStrategy={()=>{void strategyDomain.ensureStrategy(student.id).catch(error=>setNotice({title:'Не удалось создать стратегию',description:strategyErrorMessage(error)}))}} canEdit={currentStudentWritable} filesPanel={student.serverBacked?<StudentFilesPanel studentId={student.id} canManage={currentStudentWritable&&!student.archivedAt} onDeleted={filename=>toasts.show({title:'Файл удалён',description:filename})}/>:undefined} accountPanel={student.serverBacked?<StudentAccountPanel studentId={student.id} canManage={currentStudentWritable}/>:undefined} meetingLoading={Boolean(student.serverBacked&&learningDomain.meetingStatus==='loading')} meetingLoadError={student.serverBacked&&learningDomain.meetingErrorsByStudent.has(student.id)?learningErrorMessage(learningDomain.meetingErrorsByStudent.get(student.id)):''} homeworkLoading={Boolean(student.serverBacked&&learningDomain.homeworkStatus==='loading')} homeworkLoadError={student.serverBacked&&learningDomain.homeworkErrorsByStudent.has(student.id)?learningErrorMessage(learningDomain.homeworkErrorsByStudent.get(student.id)):''} onRetryMeetings={()=>void learningDomain.refreshMeetings(student.id).catch(()=>undefined)} onRetryHomeworks={() => void Promise.all([learningDomain.refreshHomeworks(student.id), strategyDomain.refreshStudent(student.id)]).catch(() => undefined)} onTransfer={transferGroups.length ? () => {setTransferGroupId('');setFormError('');setModal('transfer')} : undefined} onEdit={() => {void editStudent(student)}} onDelete={() => removeStudent(student)} onRestore={()=>restoreStudent(student)} onNewTask={startNewTask} onEditTask={openTask} onStudyStatus={changeStudyStatus} onMove={moveOrder} onMoveSection={moveSection} onAddSection={addSection} onRenameSection={renameSection} onDeleteSection={deleteSection} onChangeSection={changeSection} onPatch={patchStudent} onAddMeeting={addMeeting} onUpdateMeeting={updateMeeting} onDeleteMeeting={deleteMeeting} onRestoreMeeting={restoreMeeting} onCreateHomework={createHomework} onUpdateHomework={updateHomework} onDeleteHomework={deleteHomework} onRestoreHomework={restoreHomework} onHomeworkHistory={loadHomeworkHistory}/>}
+        {page === 'strategies'&&(serverDomain.status==='ready'&&strategyDomain.status==='ready') && student && <ProfilePage key={student.id} notesDrafts={notesDrafts.current} quickFillKey={quickFill.studentId===student.id?quickFill.key:0} onQuickAdd={currentStudentWritable&&student.serverBacked?quickAddTasks:undefined} data={domainData} student={student} tasks={currentTasks} initialTab={profileTab} navigationKey={profileNavigationKey} focusedHomeworkId={focusedHomeworkId} onTabChange={setProfileTab} onBack={() => {setStudentId(null);setStudentBackToRoster(false)}} onAllGroups={() => {setStudentId(null);setGroupId(null);setGroupsView('groups');setReturnPage(null);setStudentBackToRoster(false)}} onReturn={returnPage?returnToSource:studentBackToRoster?()=>{setStudentId(null);setGroupId(null);setGroupsView('students');setStudentBackToRoster(false)}:undefined} returnLabel={returnPage?(visibleNav.find(item=>item.id===returnPage)?.label??extraPageLabels[returnPage]):studentBackToRoster?'список учеников':undefined} serverManaged={student.serverBacked} hasStrategy={!student.serverBacked||Boolean(strategyDomain.strategies[student.id])} onImportStrategy={student.serverBacked&&currentStudentWritable?()=>setModal('strategyImport'):undefined} onTemplateStrategy={student.serverBacked&&currentStudentWritable?()=>setModal('strategyTemplate'):undefined} onSaveTemplate={student.serverBacked&&strategyDomain.strategies[student.id]?()=>setModal('saveTemplate'):undefined} onRestoreTask={currentStudentWritable?removeTask:undefined} onDeleteTask={currentStudentWritable?deleteTaskForever:undefined} onCreateStrategy={()=>{void strategyDomain.ensureStrategy(student.id).catch(error=>setNotice({title:'Не удалось создать стратегию',description:strategyErrorMessage(error)}))}} canEdit={currentStudentWritable} filesPanel={student.serverBacked?<StudentFilesPanel studentId={student.id} canManage={currentStudentWritable&&!student.archivedAt} onDeleted={filename=>toasts.show({title:'Файл удалён',description:filename})}/>:undefined} accountPanel={student.serverBacked?<StudentAccountPanel studentId={student.id} canManage={currentStudentWritable}/>:undefined} meetingLoading={Boolean(student.serverBacked&&learningDomain.meetingStatus==='loading')} meetingLoadError={student.serverBacked&&learningDomain.meetingErrorsByStudent.has(student.id)?learningErrorMessage(learningDomain.meetingErrorsByStudent.get(student.id)):''} homeworkLoading={Boolean(student.serverBacked&&learningDomain.homeworkStatus==='loading')} homeworkLoadError={student.serverBacked&&learningDomain.homeworkErrorsByStudent.has(student.id)?learningErrorMessage(learningDomain.homeworkErrorsByStudent.get(student.id)):''} onRetryMeetings={()=>void learningDomain.refreshMeetings(student.id).catch(()=>undefined)} onRetryHomeworks={() => void Promise.all([learningDomain.refreshHomeworks(student.id), strategyDomain.refreshStudent(student.id)]).catch(() => undefined)} onTransfer={transferGroups.length ? () => {setTransferGroupId('');setFormError('');setModal('transfer')} : undefined} onEdit={() => {void editStudent(student)}} onDelete={() => removeStudent(student)} onRestore={()=>restoreStudent(student)} onNewTask={startNewTask} onEditTask={openTask} onStudyStatus={changeStudyStatus} onMove={moveOrder} onMoveSection={moveSection} onAddSection={addSection} onRenameSection={renameSection} onDeleteSection={deleteSection} onChangeSection={changeSection} onPatch={patchStudent} onAddMeeting={addMeeting} onUpdateMeeting={updateMeeting} onDeleteMeeting={deleteMeeting} onRestoreMeeting={restoreMeeting} onCreateHomework={createHomework} onUpdateHomework={updateHomework} onDeleteHomework={deleteHomework} onRestoreHomework={restoreHomework} onHomeworkHistory={loadHomeworkHistory}/>}
         {page === 'anya' && <div className="approval-page"><div className="page-heading"><div><h1>Задачи Ани</h1><p>{anyaTab==='requests'?(currentUser.is_owner?'Задачи, которые поставили вам кураторы. Статус меняете только вы':'Поставьте Ане любую задачу: созвон, перевод ученика, вопрос — и следите за ответом'):(currentUser.is_owner?'Задачи стратегий, которые кураторы передали на проверку. Решение принимаете только вы':'Передайте задачу из стратегии — Аня проверит её и согласует или вернёт с правками')}</p></div></div>
           <div className="tabs collection-tabs anya-hub-tabs" role="tablist" aria-label="Раздел задач Ани"><button role="tab" aria-selected={anyaTab==='approvals'} className={anyaTab==='approvals'?'selected':''} onClick={()=>{anyaTabChosen.current=true;setAnyaTab('approvals')}}>Согласования <span>{anyaApprovalsPending}</span></button><button role="tab" aria-selected={anyaTab==='requests'} className={anyaTab==='requests'?'selected':''} onClick={()=>{anyaTabChosen.current=true;setAnyaTab('requests')}}>Задачи <span>{anyaRequestsPending}</span></button></div>
           {anyaTab==='requests'?<OwnerRequestsPanel createKey={requestCreateKey} onCreateOpened={()=>setRequestCreateKey(0)} focusId={focusRequestId} onFocused={() => setFocusRequestId(null)} data={domainData} requests={ownerRequests} currentUserId={currentUser.id} isOwner={currentUser.is_owner} onStudent={id=>openStudent(id)}/>:<AnyaPage embedded data={domainData} reviewer={currentUser.is_owner} loading={serverDomain.status==='loading'||strategyDomain.status==='loading'} error={serverDomain.status==='error'?groupStudentErrorMessage(serverDomain.error):strategyDomain.status==='error'?strategyErrorMessage(strategyDomain.error):''} partialErrorCount={serverDomain.partialErrorCount+strategyDomain.partialErrorCount} onRetry={()=>{void serverDomain.load();void strategyDomain.load()}} onStudent={id=>openStudent(id,'strategy')} onTask={openTask} onApproval={setApproval} canWriteTask={task=>{const target=domainData.students.find(item=>item.id===task.studentId);return Boolean(target&&canWriteStudent(currentUser,target,domainData.groups))}}/>}</div>}
         {page === 'homework' && <HomeworkPage data={domainData} serverManaged loading={serverDomain.status==='loading'||strategyDomain.status==='loading'||learningDomain.homeworkStatus==='loading'} error={serverDomain.status==='error'?groupStudentErrorMessage(serverDomain.error):strategyDomain.status==='error'?strategyErrorMessage(strategyDomain.error):learningDomain.homeworkStatus==='error'?learningErrorMessage(learningDomain.homeworkError):''} partialErrorCount={serverDomain.partialErrorCount+strategyDomain.partialErrorCount+learningDomain.homeworkPartialErrorCount} onRetry={()=>{void serverDomain.load();void strategyDomain.load();void learningDomain.loadHomeworks()}} onStudent={(id,homeworkId)=>openStudent(id,'homework',homeworkId)} onTask={openTask} onUpdate={updateHomework} onDelete={deleteHomework} onRestore={restoreHomework} onHistory={loadHomeworkHistory} canWriteHomework={homework=>{const target=domainData.students.find(item=>item.id===homework.studentId);return Boolean(target&&canWriteStudent(currentUser,target,domainData.groups))}}/>}
         {page === 'prompts' && <Suspense fallback={<div className="knowledge-loading">Загружаем библиотеку…</div>}><KnowledgePage kind="prompts"/></Suspense>}
-        {page === 'profile' && <MyAccountPage user={currentUser} groupCount={domainData.groups.filter(item=>item.curatorId===currentUser.id&&item.status!=='archived').length} onSaved={refreshCurrentUser} onChangePassword={() => setModal('password')} onLogout={() => { setLogoutPending(true); void logout().finally(() => setLogoutPending(false)) }}/>}
+        {page === 'profile' && <MyAccountPage user={currentUser} groupCount={domainData.groups.filter(item=>item.curatorId===currentUser.id&&item.status!=='archived').length} onSaved={refreshCurrentUser} onChangePassword={() => setModal('password')} onLogout={() => { setLogoutPending(true); void signOut().finally(() => setLogoutPending(false)) }}/>}
         {page === 'accounts' && <AccountAdminPage currentUser={currentUser} onRefreshUser={refreshCurrentUser}/>}
         {page === 'migration' && <Suspense fallback={<div className="account-state" role="status"><span className="account-spinner"/>Загружаем перенос данных…</div>}><MigrationPage currentUser={currentUser} onCutover={completeCutover}/></Suspense>}
       </div></div>
